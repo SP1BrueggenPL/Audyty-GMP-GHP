@@ -442,19 +442,22 @@ def inspection_new(request, template_id):
     """Rozpoczyna nową inspekcję: od razu tworzy wersję roboczą (status DRAFT)
     w bazie i przekierowuje do jej wypełniania (inspection_edit) - dzięki temu
     praca jest zapisywana na bieżąco (autozapis) od pierwszej sekundy, a nie
-    dopiero po ukończeniu całego formularza. Jeśli audytor ma już świeżo
-    rozpoczętą (w ciągu ostatnich 12h) wersję roboczą tego samego szablonu,
-    wznawia ją zamiast tworzyć kolejną pustą."""
+    dopiero po ukończeniu całego formularza. "Nowa inspekcja" ZAWSZE daje czystą
+    checklistę - wcześniej rozpoczęte wersje robocze wznawia się wyłącznie z ekranu
+    „Wznów” (inspection_drafts). Jedyny wyjątek to ochrona przed podwójnym kliknięciem/
+    odświeżeniem: pusta, nietknięta wersja robocza sprzed mniej niż 2 minut jest używana
+    ponownie (żeby nie powstawały puste duplikaty)."""
     if not request.user.can_run_inspections:
         messages.error(request, "Twoja rola nie pozwala na przeprowadzanie inspekcji.")
         return redirect("dashboard")
     template = get_object_or_404(ChecklistTemplate, pk=template_id, is_active=True)
 
-    recent_cutoff = timezone.now() - timedelta(hours=12)
-    draft = Inspection.objects.filter(
+    just_created = Inspection.objects.filter(
         template=template, inspector=request.user, status=InspectionStatus.DRAFT,
-        updated_at__gte=recent_cutoff,
-    ).order_by("-updated_at").first()
+        created_at__gte=timezone.now() - timedelta(minutes=2),
+        area_detail="", nonconformities__isnull=True, item_results__isnull=True,
+    ).order_by("-created_at").first()
+    draft = just_created
     if not draft:
         draft = Inspection.objects.create(
             template=template, inspector=request.user, status=InspectionStatus.DRAFT,
