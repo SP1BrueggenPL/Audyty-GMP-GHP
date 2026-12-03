@@ -5,7 +5,7 @@ z listą punktów: co dobrze / co do poprawy, prośba o uzupełnienie NC). Nie u
 danych osobowych poza imieniem inspektora w podpisie."""
 import re
 
-from accounts.models import Department, ReportCcPool
+from accounts.models import Department, ReportCcPool, User
 from django.utils import timezone
 
 from .forms import derive_department
@@ -49,6 +49,11 @@ def report_recipients(inspection):
     + osoby odpowiedzialne za niezgodności z tej inspekcji; DW = pula adresów obszaru ze strony
     Użytkownicy (bez powtórzeń z DO). Adresy tylko aktywnych osób, które mają wpisany e-mail."""
     to = [inspection.inspector.email]
+    # Cała zmiana, na której odbyła się inspekcja: każda aktywna osoba z tą samą zmianą (niezależnie
+    # od roli i od tego, kto jest zaznaczony w „Wybranych”). Dla obszarów bez zmian (n/d) - nikt.
+    shift = str(inspection.shift or "")
+    if shift and shift.lower() not in ("n/d", "nd"):
+        to += [u.email for u in User.objects.filter(shift=shift, is_active=True).order_by("last_name", "first_name")]
     to += [u.email for u in inspection.area_representatives.filter(is_active=True)]
     for nc in inspection.nonconformities.select_related("responsible_person"):
         if nc.responsible_person_id and nc.responsible_person.is_active:
