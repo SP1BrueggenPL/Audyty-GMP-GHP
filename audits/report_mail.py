@@ -5,7 +5,8 @@ z listą punktów: co dobrze / co do poprawy, prośba o uzupełnienie NC). Nie u
 danych osobowych poza imieniem inspektora w podpisie."""
 import re
 
-from accounts.models import Department, ReportCcPool, User
+from accounts.models import ROLE_DEPARTMENTS, Department, ReportCcPool, User
+from django.db.models import Q
 from django.utils import timezone
 
 from .forms import derive_department
@@ -49,11 +50,17 @@ def report_recipients(inspection):
     + osoby odpowiedzialne za niezgodności z tej inspekcji; DW = pula adresów obszaru ze strony
     Użytkownicy (bez powtórzeń z DO). Adresy tylko aktywnych osób, które mają wpisany e-mail."""
     to = [inspection.inspector.email]
-    # Cała zmiana, na której odbyła się inspekcja: każda aktywna osoba z tą samą zmianą (niezależnie
-    # od roli i od tego, kto jest zaznaczony w „Wybranych”). Dla obszarów bez zmian (n/d) - nikt.
+    # Cała zmiana z obszaru, w którym odbyła się inspekcja: aktywne osoby z tą samą zmianą ORAZ z działu
+    # inspekcji (rola działowa pasująca do obszaru albo Dział na koncie) - nie osoby z innych działów
+    # (np. Logistyka przy inspekcji Produkcji), choć mają tę samą literę zmiany. Obszary bez zmian (n/d) - nikt.
     shift = str(inspection.shift or "")
     if shift and shift.lower() not in ("n/d", "nd"):
-        to += [u.email for u in User.objects.filter(shift=shift, is_active=True).order_by("last_name", "first_name")]
+        dept = _department(inspection)
+        dept_roles = [role for role, depts in ROLE_DEPARTMENTS.items() if dept in depts]
+        to += [
+            u.email for u in User.objects.filter(shift=shift, is_active=True)
+            .filter(Q(role__in=dept_roles) | Q(department=dept)).order_by("last_name", "first_name")
+        ]
     to += [u.email for u in inspection.area_representatives.filter(is_active=True)]
     for nc in inspection.nonconformities.select_related("responsible_person"):
         if nc.responsible_person_id and nc.responsible_person.is_active:
