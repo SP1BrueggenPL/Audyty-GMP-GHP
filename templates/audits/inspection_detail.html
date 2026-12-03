@@ -1,11 +1,11 @@
 {% extends "base.html" %}
-{% load audit_extras %}
+{% load audit_extras static %}
 {% block title %}Inspekcja {{ inspection.inspected_at|date:"d.m.Y" }}{% endblock %}
 {% block content %}
 <div class="page-header">
   <div>
     <h1>{{ inspection.template.get_area_code_display }} — {{ inspection.inspected_at|date:"d.m.Y H:i" }}</h1>
-    <p class="muted">{{ inspection.area_detail }} · zmiana {{ inspection.shift }} · audytor: {{ inspection.inspector }}</p>
+    <p class="muted">{{ inspection.area_detail }} · zmiana {{ inspection.shift }} · inspektor: {{ inspection.inspector }}</p>
   </div>
   <div style="display:flex;gap:.6rem;align-items:center;">
     <span class="badge badge-{{ inspection.status|lower }}">{{ inspection.get_status_display }}</span>
@@ -73,11 +73,37 @@
     <p class="muted">Podsumowanie nie zostało jeszcze utworzone.</p>
   {% endif %}
   {% if user.has_full_access %}
-  <form method="post" action="{% url 'inspection_generate_summary' inspection.pk %}" style="margin-top:.5rem;">
-    {% csrf_token %}
-    <button type="submit" class="btn btn-outline btn-sm">🤖 Wygeneruj podsumowanie AI</button>
-  </form>
-  <p class="help-text">Nadpisuje istniejące podsumowanie propozycją AI (na bazie zanonimizowanych niezgodności) - można ją później doprecyzować na ekranie „Raport / wyślij”.</p>
+  <button type="button" id="ai-summary-btn" class="btn btn-outline btn-sm" style="margin-top:.5rem;">🤖 Wygeneruj podsumowanie AI</button>
+  <p class="help-text">AI przygotuje propozycję (na bazie zanonimizowanych niezgodności) w oknie do sprawdzenia i poprawy - zapisze się dopiero po zatwierdzeniu.</p>
+  <form id="summary-csrf-form" method="post" style="display:none;">{% csrf_token %}</form>
   {% endif %}
 </div>
+{% endblock %}
+{% block extra_js %}
+{% if user.has_full_access %}
+<script src="{% static 'js/summary_popup.js' %}?v={% now 'U' %}"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+  var btn = document.getElementById("ai-summary-btn");
+  if (!btn) return;
+  var csrf = document.querySelector('#summary-csrf-form input[name="csrfmiddlewaretoken"]').value;
+  btn.addEventListener("click", function () {
+    openSummaryPopup({
+      url: "{% url 'suggest_inspection_summary' %}",
+      inspectionId: "{{ inspection.pk }}",
+      csrf: csrf,
+      onApprove: function (g, f) {
+        var fd = new FormData();
+        fd.append("summary_good", g);
+        fd.append("summary_to_fix", f);
+        fetch("{% url 'inspection_summary_save' inspection.pk %}", { method: "POST", body: fd, headers: { "X-CSRFToken": csrf }, credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (data) { if (data.ok) location.reload(); else alert(data.error || "Nie udało się zapisać podsumowania."); })
+          .catch(function () { alert("Błąd połączenia - podsumowanie nie zostało zapisane."); });
+      },
+    });
+  });
+});
+</script>
+{% endif %}
 {% endblock %}

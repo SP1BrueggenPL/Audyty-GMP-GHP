@@ -28,8 +28,8 @@ except ImportError:  # pragma: no cover
 # zamiast wywalać cały serwer.
 REQUEST_TIMEOUT_SECONDS = 45.0
 
-PROMPT_TEMPLATE = """Jesteś asystentem audytora GMP/GHP w zakładzie produkcji spożywczej.
-Audytor jest właśnie przy tym punkcie checklisty:
+PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakładzie produkcji spożywczej.
+Inspektor jest właśnie przy tym punkcie checklisty:
 Sekcja: {section_name}
 Podsekcja: {subsection_name}
 Punkt {item_number}: {item_description}
@@ -72,7 +72,7 @@ def suggest_nc_description(photo=None, past_examples=None, item=None, all_points
     """Zwraca dict {available, suggestion, mismatch_point, mismatch_reason, error}.
     Nigdy nie podnosi wyjątku.
 
-    item - ChecklistItem, punkt przy którym audytor jest w danym momencie (do zbudowania
+    item - ChecklistItem, punkt przy którym inspektor jest w danym momencie (do zbudowania
     kontekstu sekcja/podsekcja/treść punktu).
     all_points - lista (numer, opis) wszystkich punktów tego szablonu checklisty, do
     wskazania niedopasowania."""
@@ -153,7 +153,7 @@ def suggest_nc_description(photo=None, past_examples=None, item=None, all_points
                 "mismatch_reason": None, "error": str(exc)}
 
 
-POSITIVE_PROMPT_TEMPLATE = """Jesteś asystentem audytora GMP/GHP w zakładzie produkcji spożywczej.
+POSITIVE_PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakładzie produkcji spożywczej.
 Podczas inspekcji {ok_count} z {total_count} punktów checklisty było zgodnych (bez niezgodności).
 Napisz 2-3 krótkie, konkretne, pozytywne zdania podsumowujące ten dobry wynik i ogólne wrażenie
 porządku - bez wymieniania konkretnych niezgodności (nie znasz ich treści, nie wspominaj o nich).
@@ -161,7 +161,7 @@ porządku - bez wymieniania konkretnych niezgodności (nie znasz ich treści, ni
 Odpowiedz WYŁĄCZNIE w formacie wypunktowanym, każdy punkt w osobnej linii zaczynającej się
 od "* ", bez dodatkowych komentarzy, nagłówków ani markdown poza gwiazdkami punktów."""
 
-IMPROVEMENT_PROMPT_TEMPLATE = """Jesteś asystentem audytora GMP/GHP w zakładzie produkcji spożywczej.
+IMPROVEMENT_PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakładzie produkcji spożywczej.
 Poniżej lista niezgodności znalezionych podczas inspekcji (tylko numer punktu checklisty i opis -
 bez nazwisk, działów ani lokalizacji). Napisz rzeczowe, konstruktywne podsumowanie tego, co wymaga
 poprawy - bez oskarżycielskiego tonu, w 2-4 krótkich punktach (możesz grupować podobne niezgodności).

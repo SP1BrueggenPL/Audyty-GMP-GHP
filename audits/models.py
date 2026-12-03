@@ -14,7 +14,7 @@ def round_percent(value):
     return int(math.floor(value + 0.5))
 
 
-# Opis zastępczy dla niezgodności utworzonej od zdjęcia, zanim audytor wpisał opis -
+# Opis zastępczy dla niezgodności utworzonej od zdjęcia, zanim inspektor wpisał opis -
 # dzięki temu zdjęcie nigdy nie jest odrzucane tylko dlatego, że brakuje tekstu.
 NC_PLACEHOLDER_DESCRIPTION = "(opis do uzupełnienia)"
 
@@ -29,7 +29,7 @@ def nc_deducts_points(responsible_person):
 
 
 class AreaCode(models.TextChoices):
-    """Typ checklisty / obszaru, dla którego audytor wybiera formularz."""
+    """Typ checklisty / obszaru, dla którego inspektor wybiera formularz."""
     WCE_WPP = "WCE_WPP", "WCE/WPP - Produkcja i Pakownia"
     MIX = "MIX", "MIX - Miksowanie"
     WLS = "WLS", "WLS - Magazyn"
@@ -330,9 +330,9 @@ class NonConformity(models.Model):
     planned_preventive_date = models.DateField(null=True, blank=True, verbose_name="Planowana data wprowadzenia działań korygujących")
     actual_preventive_date = models.DateField(null=True, blank=True, verbose_name="Faktyczna data wprowadzenia działań korygujących")
 
-    # Wypełnia audytor
+    # Wypełnia inspektor
     status = models.CharField(max_length=20, choices=NCStatus.choices, default=NCStatus.ZAREJESTROWANA, verbose_name="Status działań")
-    auditor_comment = models.TextField(blank=True, verbose_name="Uwagi audytora / inne")
+    auditor_comment = models.TextField(blank=True, verbose_name="Uwagi inspektora / inne")
 
     reminder_count = models.PositiveSmallIntegerField(default=0)
     last_reminder_sent_at = models.DateTimeField(null=True, blank=True)

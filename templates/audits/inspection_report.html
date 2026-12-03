@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load audit_extras %}
+{% load audit_extras static %}
 {% block title %}Raport inspekcji{% endblock %}
 {% block content %}
 <div class="page-header">
@@ -47,19 +47,34 @@
   {% endfor %}
 </div>
 
-<div class="card no-print">
-  <h2 style="font-size:1.05rem;">Podsumowanie i wysyłka raportu</h2>
-  <button type="button" id="ai-summary-btn" class="btn btn-outline btn-sm" style="margin-bottom:1rem;">🤖 Wygeneruj podsumowanie AI</button>
-  <span id="ai-summary-status" class="muted" style="margin-left:.5rem;"></span>
-  <form method="post">
-    {% csrf_token %}
+{% if can_send %}
+<form method="post" id="report-form" class="no-print">
+  {% csrf_token %}
+  <div class="card">
+    <h2 style="font-size:1.05rem;">Podsumowanie</h2>
+    <button type="button" id="ai-summary-btn" class="btn btn-outline btn-sm" style="margin-bottom:1rem;">🤖 Wygeneruj podsumowanie AI</button>
     <div class="field">{{ form.summary_good.label_tag }}{{ form.summary_good }}</div>
     <div class="field">{{ form.summary_to_fix.label_tag }}{{ form.summary_to_fix }}</div>
     <div class="field">{{ form.comment.label_tag }}{{ form.comment }}</div>
-    <div class="field">{{ form.report_recipients.label_tag }}{{ form.report_recipients }}{{ form.report_recipients.errors }}</div>
-    <button type="submit" class="btn btn-primary">Zapisz i wyślij raport</button>
-  </form>
-</div>
+    <button type="submit" name="action" value="save" class="btn btn-outline btn-sm">Zapisz podsumowanie</button>
+  </div>
+
+  <div class="card">
+    <h2 style="font-size:1.05rem;">Mail do wysłania</h2>
+    <p class="help-text">Poniżej gotowy mail wraz z adresatami: inspektor i osoby odpowiedzialne za niezgodności z tej inspekcji (Do) oraz pula adresów obszaru ze strony Użytkownicy (DW). Wszystko można edytować przed wysyłką.</p>
+    <div class="field">{{ form.mail_to.label_tag }}{{ form.mail_to }}{{ form.mail_to.errors }}</div>
+    <div class="field">{{ form.mail_cc.label_tag }}{{ form.mail_cc }}{{ form.mail_cc.errors }}</div>
+    <div class="field">{{ form.mail_subject.label_tag }}{{ form.mail_subject }}</div>
+    <div class="field">
+      {{ form.mail_body.label_tag }}{{ form.mail_body }}{{ form.mail_body.errors }}
+      <button type="button" id="rebuild-mail-btn" class="btn btn-outline btn-sm" style="margin-top:.5rem;">🔄 Przebuduj treść z podsumowania</button>
+      <span id="rebuild-mail-status" class="muted" style="margin-left:.5rem;"></span>
+    </div>
+    <p class="help-text">📎 Załącznik: raport PDF jako <strong>{{ pdf_filename }}</strong>. Treść wiadomości jest szablonem - sprawdź ją przed wysyłką.</p>
+    <button type="submit" name="action" value="send" class="btn btn-primary" onclick="return confirm('Wysłać raport do wskazanych adresatów?');">✉ Wyślij raport</button>
+  </div>
+</form>
+{% endif %}
 
 {% if inspection.summary_good or inspection.summary_to_fix or inspection.comment %}
 <div class="card">
@@ -75,40 +90,55 @@
 {% endif %}
 {% endblock %}
 {% block extra_js %}
+<script src="{% static 'js/summary_popup.js' %}?v={% now 'U' %}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  var btn = document.getElementById("ai-summary-btn");
-  var statusEl = document.getElementById("ai-summary-status");
-  var goodField = document.getElementById("id_summary_good");
-  var toFixField = document.getElementById("id_summary_to_fix");
-  if (!btn) return;
+  var form = document.getElementById("report-form");
+  if (!form) return;
+  var csrf = form.querySelector('input[name="csrfmiddlewaretoken"]').value;
+  var good = document.getElementById("id_summary_good");
+  var toFix = document.getElementById("id_summary_to_fix");
+  var comment = document.getElementById("id_comment");
+  var body = document.getElementById("id_mail_body");
+  var subject = document.getElementById("id_mail_subject");
 
-  btn.addEventListener("click", function () {
-    var csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
+  function rebuildMail(statusEl) {
     var fd = new FormData();
-    fd.append("inspection_id", "{{ inspection.pk }}");
-
-    statusEl.textContent = "Analizuję niezgodności…";
-    btn.disabled = true;
-
-    fetch("{% url 'suggest_inspection_summary' %}", { method: "POST", body: fd, headers: { "X-CSRFToken": csrfToken } })
+    fd.append("summary_good", good.value);
+    fd.append("summary_to_fix", toFix.value);
+    fd.append("comment", comment.value);
+    return fetch("{% url 'inspection_mail_preview' inspection.pk %}", {
+      method: "POST", body: fd, headers: { "X-CSRFToken": csrf }, credentials: "same-origin",
+    })
       .then(function (r) { return r.json(); })
       .then(function (data) {
-        btn.disabled = false;
-        if (data.summary_good || data.summary_to_fix) {
-          if (data.summary_good) goodField.value = data.summary_good;
-          if (data.summary_to_fix) toFixField.value = data.summary_to_fix;
-          statusEl.textContent = "Propozycja wstawiona - sprawdź i popraw przed zapisem.";
-        } else if (!data.available) {
-          statusEl.textContent = "Funkcja AI nie jest skonfigurowana (brak danych dostępowych Azure OpenAI).";
-        } else {
-          statusEl.textContent = data.error || "Nie udało się wygenerować podsumowania.";
+        if (data.ok) {
+          body.value = data.body;
+          if (!subject.value.trim()) subject.value = data.subject;
+          if (statusEl) statusEl.textContent = "Treść maila zaktualizowana.";
+        } else if (statusEl) {
+          statusEl.textContent = "Nie udało się przebudować treści.";
         }
       })
-      .catch(function () {
-        btn.disabled = false;
-        statusEl.textContent = "Błąd połączenia z usługą AI.";
-      });
+      .catch(function () { if (statusEl) statusEl.textContent = "Błąd połączenia."; });
+  }
+
+  document.getElementById("ai-summary-btn").addEventListener("click", function () {
+    openSummaryPopup({
+      url: "{% url 'suggest_inspection_summary' %}",
+      inspectionId: "{{ inspection.pk }}",
+      csrf: csrf,
+      onApprove: function (g, f) {
+        if (g) good.value = g;
+        if (f) toFix.value = f;
+        rebuildMail(document.getElementById("rebuild-mail-status"));
+      },
+    });
+  });
+
+  document.getElementById("rebuild-mail-btn").addEventListener("click", function () {
+    if (!confirm("Treść maila zostanie zbudowana od nowa na podstawie podsumowania - ręczne zmiany w treści znikną. Kontynuować?")) return;
+    rebuildMail(document.getElementById("rebuild-mail-status"));
   });
 });
 </script>

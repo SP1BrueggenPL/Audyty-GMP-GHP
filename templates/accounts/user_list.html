@@ -6,6 +6,23 @@
   <a href="{% url 'user_new' %}" class="btn btn-primary">+ Nowy użytkownik</a>
 </div>
 
+<div class="card">
+  <h2 style="font-size:1.05rem;">Pula adresów DW raportów inspekcji</h2>
+  <p class="help-text">Adresy z danej kolumny trafiają w DW maila z raportem za każdym razem, gdy inspekcja dotyczy tego obszaru. Jeden adres w wierszu.</p>
+  <form method="post" action="{% url 'cc_pool_save' %}">
+    {% csrf_token %}
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;">
+      {% for value, label, emails in cc_groups %}
+      <div class="field">
+        <label for="cc_{{ value }}">{{ label }}</label>
+        <textarea id="cc_{{ value }}" name="emails_{{ value }}" rows="5" placeholder="adres@brueggen.com">{{ emails }}</textarea>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Zapisz pulę DW</button>
+  </form>
+</div>
+
 <form method="get" class="card" style="display:flex;gap:1rem;flex-wrap:wrap;align-items:end;">
   <div class="field" style="min-width:220px;">
     <label>Rola</label>

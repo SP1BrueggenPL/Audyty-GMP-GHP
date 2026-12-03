@@ -1,7 +1,7 @@
 Raport inspekcji GMP/GHP - {{ inspection.template.get_area_code_display }}
 Data: {{ inspection.inspected_at|date:"d.m.Y H:i" }} | Zmiana: {{ inspection.shift }}
 Obszar: {{ inspection.area_detail }}
-Audytor: {{ inspection.inspector }}
+Inspektor: {{ inspection.inspector }}
 {% if inspection.result_percent %}Wynik: {{ inspection.points_total }}/{{ inspection.max_points_total }} pkt ({{ inspection.result_percent }}%){% endif %}
 
 CO BYŁO OK:

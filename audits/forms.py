@@ -1,3 +1,5 @@
+import re
+
 from accounts.models import eligible_area_users
 from django import forms
 from django.contrib.auth import get_user_model
@@ -55,14 +57,22 @@ class InspectionSummaryForm(forms.Form):
     comment = forms.CharField(
         label="Komentarz", required=False, widget=forms.Textarea(attrs={"rows": 3}),
     )
-    report_recipients = forms.CharField(
-        label="Adresy e-mail odbiorców raportu", required=False,
-        widget=forms.TextInput(attrs={"placeholder": "np. jan.kowalski@brueggen.com, dyrekcja@brueggen.com"}),
+    mail_to = forms.CharField(
+        label="Do", required=False,
+        widget=forms.TextInput(attrs={"placeholder": "adresy rozdzielone przecinkami"}),
+    )
+    mail_cc = forms.CharField(
+        label="DW (kopia)", required=False,
+        widget=forms.TextInput(attrs={"placeholder": "adresy rozdzielone przecinkami"}),
+    )
+    mail_subject = forms.CharField(label="Temat", required=False, max_length=200)
+    mail_body = forms.CharField(
+        label="Treść maila", required=False, widget=forms.Textarea(attrs={"rows": 18}),
     )
 
-    def clean_report_recipients(self):
-        raw = self.cleaned_data.get("report_recipients", "")
-        addresses = [a.strip() for a in raw.split(",") if a.strip()]
+    @staticmethod
+    def _clean_addresses(raw, field_label):
+        addresses = [a.strip() for a in re.split(r"[,;\s]+", raw or "") if a.strip()]
         invalid = []
         for address in addresses:
             try:
@@ -71,10 +81,15 @@ class InspectionSummaryForm(forms.Form):
                 invalid.append(address)
         if invalid:
             raise forms.ValidationError(
-                "Nieprawidłowy adres e-mail: " + ", ".join(invalid) +
-                ". Podaj adresy rozdzielone przecinkami, np. jan.kowalski@brueggen.com, dyrekcja@brueggen.com."
+                f"{field_label}: nieprawidłowy adres e-mail: " + ", ".join(invalid) + "."
             )
         return ", ".join(addresses)
+
+    def clean_mail_to(self):
+        return self._clean_addresses(self.cleaned_data.get("mail_to", ""), "Do")
+
+    def clean_mail_cc(self):
+        return self._clean_addresses(self.cleaned_data.get("mail_cc", ""), "DW")
 
 
 class ResponsibleActionForm(forms.ModelForm):
@@ -97,7 +112,7 @@ class ResponsibleActionForm(forms.ModelForm):
 
 
 class AuditorReviewForm(forms.ModelForm):
-    """Część formularza wypełniana przez audytora (status i uwagi)."""
+    """Część formularza wypełniana przez inspektora (status i uwagi)."""
 
     class Meta:
         model = NonConformity
@@ -115,7 +130,7 @@ class AuditorReviewForm(forms.ModelForm):
 
 class InspectionAdminEditForm(forms.ModelForm):
     """Pełna edycja inspekcji (nagłówek + ponowne wypełnienie checklisty punkt po
-    punkcie) - dostępna dla Audytora, QualityAdmin, Helpdesku i superużytkownika,
+    punkcie) - dostępna dla Inspektora, QualityAdmin, Helpdesku i superużytkownika,
     niezależnie od statusu inspekcji. Przedstawiciele obszaru są obsługiwani poza
     tym formularzem (pole area_rep_ids w widoku, ten sam widget co przy nowej
     inspekcji) - stąd brak area_representatives w Meta.fields."""

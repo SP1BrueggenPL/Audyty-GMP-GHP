@@ -35,7 +35,7 @@ def _is_configured():
     )
 
 
-def send_report_email(subject, body_text, recipients, pdf_bytes=None, pdf_filename="raport.pdf"):
+def send_report_email(subject, body_text, recipients, pdf_bytes=None, pdf_filename="raport.pdf", cc=None):
     """Wysyła e-mail z opcjonalnym załącznikiem PDF. Zwraca dict {sent, error}.
     Nigdy nie podnosi wyjątku."""
     if not _is_configured():
@@ -54,12 +54,14 @@ def send_report_email(subject, body_text, recipients, pdf_bytes=None, pdf_filena
             "content": {"subject": subject, "plainText": body_text},
             "recipients": {"to": [{"address": r} for r in recipients]},
         }
+        if cc:
+            message["recipients"]["cc"] = [{"address": r} for r in cc]
         if pdf_bytes and len(pdf_bytes) > MAX_ATTACHMENT_BYTES:
             # Limit ACS: cała wiadomość < 10 MB, a base64 powiększa załącznik o ~1/3.
             # Wysyłamy maila z linkiem do raportu w aplikacji zamiast załącznika.
             message["content"]["plainText"] += (
                 "\n\n(Raport PDF jest zbyt duży, aby dołączyć go do wiadomości - "
-                "pobierz go z aplikacji, korzystając z linku powyżej.)"
+                "pobierz go z aplikacji (Rejestr inspekcji → ta inspekcja → Raport).)"
             )
         elif pdf_bytes:
             message["attachments"] = [{

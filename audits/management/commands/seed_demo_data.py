@@ -1,7 +1,7 @@
 """
 Dane startowe do testów lokalnych: konto administratora (login+hasło, do
 panelu /admin/) oraz konta pracownicze logowane wyłącznie 5-cyfrowym numerem
-chipa - audytorzy (lista z arkusza pomocniczego obowiązujących checklist),
+chipa - inspektorzy (lista z arkusza pomocniczego obowiązujących checklist),
 helpdesk i przykładowe osoby zmianowe (przedstawiciele obszaru) z przypisaną
 zmianą i rolą działową (Pakownia/Produkcja, Techniczny, Logistyka).
 

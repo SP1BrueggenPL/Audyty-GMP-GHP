@@ -1,3 +1,5 @@
+import re
+
 from django.contrib import messages
 from django.contrib.auth import authenticate, login
 from django.contrib.auth.decorators import login_required
@@ -6,7 +8,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
 from .forms import UserForm
-from .models import Role, User
+from .models import ReportCcGroup, ReportCcPool, Role, User
 
 CODE_LENGTH = 6
 SESSION_KEY = "pending_chip_user"
@@ -114,11 +116,54 @@ def user_list(request):
     if role_filter:
         users = users.filter(role=role_filter)
 
+    pools = {p.group: p.emails for p in ReportCcPool.objects.all()}
     return render(request, "accounts/user_list.html", {
         "users": users,
         "role_choices": Role.choices,
         "current_role": role_filter,
+        "cc_groups": [(value, label, pools.get(value, "")) for value, label in ReportCcGroup.choices],
     })
+
+
+def _parse_emails(raw):
+    """Rozdziela adresy (przecinek/średnik/nowa linia/spacja), waliduje i usuwa duplikaty.
+    Zwraca (lista_poprawnych, lista_błędnych)."""
+    from django.core.exceptions import ValidationError
+    from django.core.validators import validate_email
+    good, bad, seen = [], [], set()
+    for token in re.split(r"[,;\s]+", raw or ""):
+        token = token.strip()
+        if not token:
+            continue
+        try:
+            validate_email(token)
+        except ValidationError:
+            bad.append(token)
+            continue
+        if token.lower() not in seen:
+            seen.add(token.lower())
+            good.append(token)
+    return good, bad
+
+
+@require_POST
+@login_required
+def cc_pool_save(request):
+    """Zapis puli adresów DW raportów inspekcji (3 kolumny: Produkcja/Pakownia/Miksowanie, Techniczny, Logistyka)."""
+    if not _require_admin(request):
+        return redirect("dashboard")
+    problems = []
+    for group, label in ReportCcGroup.choices:
+        good, bad = _parse_emails(request.POST.get(f"emails_{group}", ""))
+        if bad:
+            problems.append(f"{label}: nieprawidłowe adresy - {', '.join(bad)}")
+            continue
+        ReportCcPool.objects.update_or_create(group=group, defaults={"emails": "\n".join(good)})
+    if problems:
+        messages.error(request, "Nie zapisano wszystkich pul. " + " | ".join(problems))
+    else:
+        messages.success(request, "Pula adresów DW została zapisana.")
+    return redirect("user_list")
 
 
 @login_required

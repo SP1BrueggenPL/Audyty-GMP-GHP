@@ -6,7 +6,7 @@ jest otwarta od {{ nc.days_open }} dni i nie została uzupełniona przez osobę 
 
 Opis niezgodności: {{ nc.description }}
 Lokalizacja: {{ nc.location_detail|default:"—" }}
-Audytor: {{ nc.inspector }}
+Inspektor: {{ nc.inspector }}
 
 Sprawa wymaga interwencji.
 

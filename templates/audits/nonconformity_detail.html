@@ -31,7 +31,7 @@
         <div class="field">{{ admin_form.point_description.label_tag }}{{ admin_form.point_description }}</div>
         <div class="field">{{ admin_form.description.label_tag }}{{ admin_form.description }}</div>
         <div class="field">{{ admin_form.area_representative.label_tag }}{{ admin_form.area_representative }}</div>
-        <p class="muted">Audytor: {{ nc.inspector }} (nie do zmiany tutaj)</p>
+        <p class="muted">Inspektor: {{ nc.inspector }} (nie do zmiany tutaj)</p>
         <button type="submit" class="btn btn-outline btn-sm">Zapisz dane</button>
       </form>
       {% else %}
@@ -39,7 +39,7 @@
       <p><strong>Opis punktu:</strong> {{ nc.point_description|default:"—" }}</p>
       <p><strong>Lokalizacja:</strong> {{ nc.location_detail|default:"—" }}</p>
       <p><strong>Opis niezgodności:</strong><br>{{ nc.description|linebreaksbr }}</p>
-      <p><strong>Audytor:</strong> {{ nc.inspector }} · <strong>Przedstawiciel obszaru:</strong> {{ nc.area_representative|default:"—" }}</p>
+      <p><strong>Inspektor:</strong> {{ nc.inspector }} · <strong>Przedstawiciel obszaru:</strong> {{ nc.area_representative|default:"—" }}</p>
       {% endif %}
 
       {% if nc.photos.all %}
@@ -52,7 +52,7 @@
     </div>
 
     <div class="card">
-      <h2 style="font-size:1rem;">Status i przypisanie (audytor)</h2>
+      <h2 style="font-size:1rem;">Status i przypisanie (inspektor)</h2>
       {% if can_edit_auditor %}
       <form method="post">
         {% csrf_token %}
@@ -64,7 +64,7 @@
       </form>
       {% else %}
       <p><strong>Osoba odpowiedzialna:</strong> {{ nc.responsible_person|default:"nie przypisano" }}</p>
-      <p><strong>Uwagi audytora:</strong> {{ nc.auditor_comment|default:"—" }}</p>
+      <p><strong>Uwagi inspektora:</strong> {{ nc.auditor_comment|default:"—" }}</p>
       {% endif %}
     </div>
   </div>

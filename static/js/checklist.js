@@ -66,7 +66,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // WERSJA ROBOCZA (draft): każde zdjęcie jest wysyłane na serwer OD RAZU po
   // zrobieniu, osobnym, małym żądaniem - z widocznym statusem przy miniaturze,
   // automatycznym ponawianiem po utracie połączenia i ręcznym przyciskiem "Ponów".
-  // Zdjęcie jest zapisane w inspekcji (i w galerii aplikacji) zanim audytor
+  // Zdjęcie jest zapisane w inspekcji (i w galerii aplikacji) zanim inspektor
   // zacznie robić następne - nic nie czeka "na koniec w jednym wielkim zapisie".
   function photoSlot(input) {
     var m = /^(item_(\d+)_nc-(\d+))-photos$/.exec(input.name);
@@ -663,7 +663,7 @@ document.addEventListener("DOMContentLoaded", function () {
   // ✕ przy wybranym usuwa go z powrotem do dostępnych. Pola "Osoba odpowiedzialna"
   // przy każdej niezgodności pokazują CAŁĄ pulę kandydatów (allCandidates), nie
   // tylko tych oznaczonych jako "obecni" na liście przedstawicieli - to dwie
-  // niezależne decyzje audytora.
+  // niezależne decyzje inspektora.
   var shiftSelect = form.querySelector('select[name="shift"]');
   var areaDetailSelect = form.querySelector('select[name="area_detail"]');
   var repListEl = document.getElementById("area-rep-list");
@@ -1003,7 +1003,7 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
-  // AI wskazało, że zdjęcie pasuje do innego punktu: audytor wybiera - przenieść do punktu
+  // AI wskazało, że zdjęcie pasuje do innego punktu: inspektor wybiera - przenieść do punktu
   // z sugestii, wybrać INNY punkt samodzielnie albo zostawić tak, jak jest.
   function handleMismatch(data, photoInput, statusEl) {
     var block = photoInput.closest(".item-nc-block");

@@ -21,7 +21,7 @@ class Shift(models.TextChoices):
 class Role(models.TextChoices):
     ADMIN = "ADMIN", "QualityAdmin"
     HELPDESK = "HELPDESK", "Helpdesk"
-    AUDYTOR = "AUDYTOR", "Audytor"
+    AUDYTOR = "AUDYTOR", "Inspektor"
     PAKOWNIA_PRODUKCJA = "PAKOWNIA_PRODUKCJA", "Pakownia / Produkcja"
     TECHNICZNY = "TECHNICZNY", "Techniczny"
     LOGISTYKA = "LOGISTYKA", "Logistyka"
@@ -111,7 +111,7 @@ class User(AbstractUser):
 
     @property
     def is_shift_user(self):
-        """Użytkownik zmianowy: ma przypisaną zmianę i nie jest audytorem/administratorem.
+        """Użytkownik zmianowy: ma przypisaną zmianę i nie jest inspektorem/administratorem.
         Pracuje w zespole swojej zmiany - widzi inspekcje i niezgodności tej zmiany."""
         return bool(self.shift) and not self.has_full_access
 
@@ -121,8 +121,8 @@ class User(AbstractUser):
 
     @property
     def can_view_reports(self):
-        """Zakładka Raporty - tylko QualityAdmin i Helpdesk (nie Audytor,
-        mimo że Audytor ma has_full_access do danych)."""
+        """Zakładka Raporty - tylko QualityAdmin i Helpdesk (nie Inspektor,
+        mimo że Inspektor ma has_full_access do danych)."""
         return self.is_superuser or self.role in {Role.ADMIN, Role.HELPDESK}
 
     @property
@@ -143,3 +143,39 @@ class User(AbstractUser):
         if depts:
             return [d.value for d in depts]
         return [self.department] if self.department else []
+
+
+class ReportCcGroup(models.TextChoices):
+    """Trzy pule adresów DW raportu inspekcji (kolumny na stronie Użytkownicy)."""
+    PRODUKCJA = "PRODUKCJA", "Miksowanie oraz Produkcja / Pakownia"
+    TECHNICZNY = "TECHNICZNY", "Dział techniczny"
+    LOGISTYKA = "LOGISTYKA", "Logistyka"
+
+
+# Dział inspekcji -> pula DW
+CC_GROUP_BY_DEPARTMENT = {
+    Department.WCE: ReportCcGroup.PRODUKCJA,
+    Department.WPP: ReportCcGroup.PRODUKCJA,
+    Department.KONF: ReportCcGroup.PRODUKCJA,
+    Department.WED: ReportCcGroup.TECHNICZNY,
+    Department.WLS: ReportCcGroup.LOGISTYKA,
+}
+
+
+class ReportCcPool(models.Model):
+    """Adresy, które za każdym razem trafiają w DW maila z raportem inspekcji danego obszaru."""
+    group = models.CharField(max_length=20, choices=ReportCcGroup.choices, unique=True)
+    emails = models.TextField(blank=True, help_text="Jeden adres e-mail w wierszu.")
+
+    def __str__(self):
+        return self.get_group_display()
+
+    @property
+    def email_list(self):
+        return [e.strip() for e in self.emails.splitlines() if e.strip()]
+
+    @classmethod
+    def emails_for_department(cls, department):
+        group = CC_GROUP_BY_DEPARTMENT.get(department)
+        pool = cls.objects.filter(group=group).first() if group else None
+        return pool.email_list if pool else []

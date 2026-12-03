@@ -21,6 +21,7 @@ from django.views.decorators.http import require_POST
 from .ai import describe_corrective_actions, suggest_inspection_summary, suggest_nc_description
 from .email_acs import send_report_email
 from .pdf import render_inspection_pdf
+from .report_mail import build_report_mail, report_pdf_filename
 from .forms import (
     WED_LOCATION_CHOICES,
     AuditorReviewForm,
@@ -101,7 +102,7 @@ def _require_admin(request):
 def _require_inspection_editor(request):
     if request.user.has_full_access:
         return True
-    messages.error(request, "Edycja inspekcji jest dostępna dla Audytora, QualityAdmin i Helpdesku.")
+    messages.error(request, "Edycja inspekcji jest dostępna dla Inspektora, QualityAdmin i Helpdesku.")
     return False
 
 
@@ -244,7 +245,7 @@ def _ordered_nonconformities(qs):
 
 def _my_open_tasks(user):
     """Sekcja "Zadania" na panelu: niezgodności przypisane do użytkownika (jak dotychczas),
-    dla użytkownika zmianowego także niezgodności jego zmiany, a dla audytora dodatkowo WSZYSTKIE
+    dla użytkownika zmianowego także niezgodności jego zmiany, a dla inspektora dodatkowo WSZYSTKIE
     niezgodności ze statusem "W toku" - użytkownik zmiany zaczął nad nimi pracę."""
     query = Q(responsible_person=user)
     if user.is_shift_user:
@@ -377,7 +378,7 @@ def suggest_nonconformity(request):
     result = suggest_nc_description(photo=photo, past_examples=past_examples, item=item, all_points=all_points)
 
     # AI wskazuje punkt kodem "P<id>" - zamieniamy go na konkretny punkt (albo odrzucamy, jeśli
-    # kod jest nieczytelny lub wskazuje ten sam punkt, przy którym audytor już jest).
+    # kod jest nieczytelny lub wskazuje ten sam punkt, przy którym inspektor już jest).
     result["mismatch_item_id"] = None
     if result.get("mismatch_point") and item is not None:
         m = re.match(r"\s*P(\d+)(?!\d)", result["mismatch_point"], re.IGNORECASE)
@@ -415,26 +416,33 @@ def suggest_inspection_summary_view(request):
 
 @require_POST
 @login_required
-def inspection_generate_summary(request, pk):
-    """Generuje i od razu zapisuje podsumowanie AI z poziomu widoku inspekcji
-    (bez przechodzenia przez ekran raportu)."""
+def inspection_summary_save(request, pk):
+    """AJAX: zapis podsumowania zatwierdzonego (i ewentualnie poprawionego) w oknie z propozycją AI."""
     inspection = get_object_or_404(Inspection, pk=pk)
-    if not _require_inspection_editor(request):
-        return redirect("inspection_detail", pk=pk)
+    if not request.user.has_full_access:
+        return JsonResponse({"ok": False, "error": "Brak uprawnień do edycji podsumowania."}, status=403)
+    inspection.summary_good = request.POST.get("summary_good", "").strip()
+    inspection.summary_to_fix = request.POST.get("summary_to_fix", "").strip()
+    inspection.save(update_fields=["summary_good", "summary_to_fix", "updated_at"])
+    messages.success(request, "Podsumowanie zapisane.")
+    return JsonResponse({"ok": True})
 
-    result = _generate_inspection_summary(inspection)
-    if result.get("summary_good") or result.get("summary_to_fix"):
-        if result.get("summary_good"):
-            inspection.summary_good = result["summary_good"]
-        if result.get("summary_to_fix"):
-            inspection.summary_to_fix = result["summary_to_fix"]
-        inspection.save(update_fields=["summary_good", "summary_to_fix", "updated_at"])
-        messages.success(request, "Podsumowanie AI wygenerowane i zapisane.")
-    elif not result.get("available"):
-        messages.error(request, "Funkcja AI nie jest skonfigurowana (brak danych dostępowych Azure OpenAI).")
-    else:
-        messages.error(request, result.get("error") or "Nie udało się wygenerować podsumowania.")
-    return redirect("inspection_detail", pk=inspection.pk)
+
+@require_POST
+@login_required
+def inspection_mail_preview(request, pk):
+    """AJAX: przebudowuje temat i treść maila z raportu na podstawie podsumowania z formularza
+    (jeszcze niezapisanego). Nic nie zapisuje ani nie wysyła."""
+    inspection = get_object_or_404(Inspection.objects.select_related("template", "inspector"), pk=pk)
+    if not request.user.has_full_access:
+        return JsonResponse({"ok": False}, status=403)
+    mail = build_report_mail(
+        inspection,
+        summary_good=request.POST.get("summary_good", ""),
+        summary_to_fix=request.POST.get("summary_to_fix", ""),
+        comment=request.POST.get("comment", ""),
+    )
+    return JsonResponse({"ok": True, "subject": mail["subject"], "body": mail["body"]})
 
 
 @login_required
@@ -469,7 +477,7 @@ def inspection_new(request, template_id):
 @login_required
 def inspection_list(request):
     if not (request.user.can_run_inspections or request.user.is_shift_user):
-        messages.error(request, "Rejestr inspekcji jest dostępny dla Audytora, QualityAdmin, Helpdesku i użytkowników zmianowych.")
+        messages.error(request, "Rejestr inspekcji jest dostępny dla Inspektora, QualityAdmin, Helpdesku i użytkowników zmianowych.")
         return redirect("dashboard")
 
     inspections = _scoped_inspections(request.user)
@@ -682,7 +690,7 @@ def inspection_edit(request, pk):
 
     if was_draft:
         # Nowa/robocza inspekcja: status i inspektor ustawiają się automatycznie
-        # (patrz wyżej) - nie pokazujemy ich jako edytowalnych pól zwykłemu audytorowi.
+        # (patrz wyżej) - nie pokazujemy ich jako edytowalnych pól zwykłemu inspektorowi.
         form.fields["status"].widget = forms.HiddenInput()
         form.fields["inspector"].widget = forms.HiddenInput()
 
@@ -715,7 +723,7 @@ MAX_PHOTO_BYTES = 40 * 1024 * 1024
 
 
 def _nc_for_photo(request, inspection):
-    """Niezgodność, do której trafia zdjęcie: istniejąca (nc_id) albo - gdy audytor zrobił
+    """Niezgodność, do której trafia zdjęcie: istniejąca (nc_id) albo - gdy inspektor zrobił
     zdjęcie przed wpisaniem opisu - nowa, z opisem zastępczym (zdjęcie nigdy nie jest odrzucane)."""
     template = inspection.template
     kind = request.POST.get("kind")
@@ -807,7 +815,7 @@ def gallery_pick(request):
 def inspection_photo_upload(request, pk):
     """Zapisuje JEDNO zdjęcie od razu po jego zrobieniu (osobne, małe żądanie zamiast
     wysyłania wszystkich zdjęć razem z całym formularzem). Jeśli niezgodność, do której
-    należy zdjęcie, jeszcze nie istnieje (audytor zrobił zdjęcie przed wpisaniem opisu),
+    należy zdjęcie, jeszcze nie istnieje (inspektor zrobił zdjęcie przed wpisaniem opisu),
     jest tworzona z opisem zastępczym - zdjęcie nigdy nie jest odrzucane."""
     inspection = get_object_or_404(Inspection, pk=pk)
     if not request.user.has_full_access:
@@ -977,52 +985,73 @@ def inspection_toggle_hidden(request, pk):
     return redirect("inspection_detail", pk=pk)
 
 
+def _split_addresses(raw):
+    return [a.strip() for a in (raw or "").split(",") if a.strip()]
+
+
 @login_required
 def inspection_report(request, pk):
     inspection = get_object_or_404(Inspection.objects.select_related("template", "inspector"), pk=pk)
+    can_send = request.user.has_full_access
     if request.method == "POST":
+        if not can_send:
+            messages.error(request, "Wysyłka raportu jest dostępna dla Inspektora, QualityAdmin i Helpdesku.")
+            return redirect("inspection_report", pk=pk)
         form = InspectionSummaryForm(request.POST)
         if form.is_valid():
             inspection.summary_good = form.cleaned_data["summary_good"]
             inspection.summary_to_fix = form.cleaned_data["summary_to_fix"]
             inspection.comment = form.cleaned_data["comment"]
-            inspection.report_recipients = form.cleaned_data["report_recipients"]
-            inspection.status = "REPORT_SENT"
-            inspection.report_sent_at = timezone.now()
-            inspection.save()
+            inspection.save(update_fields=["summary_good", "summary_to_fix", "comment", "updated_at"])
 
-            recipients = [r.strip() for r in inspection.report_recipients.split(",") if r.strip()]
-            if recipients:
+            if request.POST.get("action") != "send":
+                messages.success(request, "Podsumowanie zapisane.")
+                return redirect("inspection_report", pk=pk)
+
+            to = _split_addresses(form.cleaned_data["mail_to"])
+            cc = _split_addresses(form.cleaned_data["mail_cc"])
+            body = form.cleaned_data["mail_body"].strip()
+            if not to:
+                form.add_error("mail_to", "Podaj co najmniej jednego odbiorcę.")
+            elif not body:
+                form.add_error("mail_body", "Treść maila nie może być pusta.")
+            else:
                 app_link = request.build_absolute_uri(reverse("inspection_detail", args=[inspection.pk]))
                 section_results = inspection.section_results.select_related("section").order_by("section__order")
-                nonconformities = _ordered_nonconformities(
-                    inspection.nonconformities.prefetch_related("photos")
-                )
+                nonconformities = _ordered_nonconformities(inspection.nonconformities.prefetch_related("photos"))
                 pdf_bytes = render_inspection_pdf(inspection, section_results, nonconformities, app_link=app_link)
-                body = render_to_string("audits/email_report.txt", {"inspection": inspection, "app_link": app_link})
-                result = send_report_email(
-                    subject=f"Raport inspekcji GMP/GHP - {inspection.template.get_area_code_display()} - {inspection.inspected_at:%d.%m.%Y}",
-                    body_text=body,
-                    recipients=recipients,
-                    pdf_bytes=pdf_bytes,
-                    pdf_filename=f"raport_inspekcji_{inspection.pk}.pdf",
-                )
-                if result["sent"]:
-                    messages.success(request, f"Raport wysłany do: {', '.join(recipients)}")
+                if pdf_bytes is None:
+                    messages.error(request, "Nie udało się wygenerować PDF-a raportu - mail nie został wysłany.")
                 else:
-                    messages.warning(
-                        request,
-                        f"Raport zapisany, ale wysyłka e-mail się nie powiodła: {result['error']}",
+                    result = send_report_email(
+                        subject=form.cleaned_data["mail_subject"] or build_report_mail(inspection)["subject"],
+                        body_text=body,
+                        recipients=to,
+                        cc=cc,
+                        pdf_bytes=pdf_bytes,
+                        pdf_filename=report_pdf_filename(inspection),
                     )
-            else:
-                messages.success(request, "Raport zapisany.")
-            return redirect("inspection_detail", pk=inspection.pk)
+                    if result["sent"]:
+                        inspection.status = "REPORT_SENT"
+                        inspection.report_sent_at = timezone.now()
+                        inspection.report_recipients = ", ".join(to + cc)
+                        inspection.save(update_fields=["status", "report_sent_at", "report_recipients", "updated_at"])
+                        messages.success(
+                            request,
+                            f"Raport wysłany do: {', '.join(to)}" + (f" (DW: {', '.join(cc)})" if cc else ""),
+                        )
+                        return redirect("inspection_detail", pk=inspection.pk)
+                    messages.error(request, f"Wysyłka e-mail się nie powiodła: {result['error']}")
     else:
+        mail = build_report_mail(inspection)
         form = InspectionSummaryForm(initial={
             "summary_good": inspection.summary_good,
             "summary_to_fix": inspection.summary_to_fix,
             "comment": inspection.comment,
-            "report_recipients": inspection.report_recipients,
+            "mail_to": ", ".join(mail["to"]),
+            "mail_cc": ", ".join(mail["cc"]),
+            "mail_subject": mail["subject"],
+            "mail_body": mail["body"],
         })
 
     section_results = inspection.section_results.select_related("section").order_by("section__order")
@@ -1034,6 +1063,8 @@ def inspection_report(request, pk):
         "section_results": section_results,
         "nonconformities": nonconformities,
         "form": form,
+        "can_send": can_send,
+        "pdf_filename": report_pdf_filename(inspection),
     })
 
 

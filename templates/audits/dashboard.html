@@ -62,7 +62,7 @@
   <div class="card">
     <h2 style="font-size:1.05rem;">Ostatnie inspekcje</h2>
     <table class="nice">
-      <thead><tr><th>Data</th><th>Obszar</th><th>Audytor</th><th>Wynik</th><th>NC</th><th>Status</th></tr></thead>
+      <thead><tr><th>Data</th><th>Obszar</th><th>Inspektor</th><th>Wynik</th><th>NC</th><th>Status</th></tr></thead>
       <tbody>
       {% for i in recent_inspections %}
         <tr onclick="window.location='{% url 'inspection_detail' i.pk %}'" style="cursor:pointer;">

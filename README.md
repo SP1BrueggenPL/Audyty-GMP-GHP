@@ -2,7 +2,7 @@
 
 Cyfrowa wersja procesu inspekcji GMP/GHP (WCE/WPP, WLS, WED) opisanego w
 `Wytyczne/Process.docx`: checklisty (edytowalne w samej aplikacji), automatyczne
-tworzenie wpisów w rejestrze niezgodności, dwuetapowy formularz (audytor /
+tworzenie wpisów w rejestrze niezgodności, dwuetapowy formularz (inspektor /
 osoba odpowiedzialna za obszar), raport z inspekcji do wysyłki e-mail,
 przypomnienia/eskalacje, role i uprawnienia per dział, podpowiedzi AI oraz
 wielozakładkowe dashboardy raportowe.
@@ -45,7 +45,7 @@ Django `/admin/` — te konta są celowo wyłączone z zakładki „Użytkownicy
 
 Konta testowe (`seed_demo_data`):
 - `admin` / `ZmieńTeHasło123!` — administrator (panel `/admin/` + `/login/`)
-- `21012`, `10001`–`10013` — Audytorzy
+- `21012`, `10001`–`10013` — Inspektorzy
 - `10020` — Helpdesk
 - `10031`–`10034` — Pakownia/Produkcja (zmiany D/D/D/A)
 - `10035` — Logistyka (zmiana C)
@@ -59,7 +59,7 @@ Konta testowe (`seed_demo_data`):
 |---|---|---|---|---|---|
 | QualityAdmin | wszystko | tak | tak | tak | nie |
 | Helpdesk | wszystko | tak | tak | tak | tak |
-| Audytor | wszystko | tak | nie | nie | nie |
+| Inspektor | wszystko | tak | nie | nie | nie |
 | Pakownia / Produkcja | WCE, WPP, MIX-Konfekcjonowanie | nie | nie | nie | nie |
 | Techniczny | WED | nie | nie | nie | nie |
 | Logistyka | WLS | nie | nie | nie | nie |
@@ -94,7 +94,7 @@ checkbox „Usuń” — bez wchodzenia do `/admin/`.
 
 ## Przedstawiciele obszaru i osoba odpowiedzialna
 
-Audytorem jest zawsze zalogowana osoba (bez wyboru z listy). Po wybraniu
+Inspektorem jest zawsze zalogowana osoba (bez wyboru z listy). Po wybraniu
 zmiany w formularzu inspekcji, system automatycznie pobiera (AJAX,
 `/api/osoby-ze-zmiany/`) wszystkie osoby z tą zmianą i pokazuje je jako
 zaznaczone checkboxy — można odznaczyć kogoś, kto nie brał udziału. Przy
@@ -108,7 +108,7 @@ tylko te osoby (bez ponownego wybierania z całej listy pracowników).
 
 Przy zdjęciu niezgodności jest przycisk „✨ Podpowiedz opis (AI)” — wysyła
 zdjęcie + ostatnie opisy niezgodności dla tego samego punktu checklisty do
-Azure OpenAI i wstawia zaproponowany opis (do edycji przez audytora, nie
+Azure OpenAI i wstawia zaproponowany opis (do edycji przez inspektora, nie
 automatycznie). Wymaga zmiennych środowiskowych:
 
 ```

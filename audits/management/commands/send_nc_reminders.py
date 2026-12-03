@@ -6,7 +6,7 @@ Zastępuje ręczne "przypominanie i przypominanie" mailowe opisane w procesie:
   przypomnienie do osoby odpowiedzialnej za obszar (powtarzane co
   NC_REMINDER_REPEAT_DAYS dni, żeby nie zalewać skrzynki codziennie),
 - po NC_ESCALATION_AFTER_DAYS dniach -> jednorazowa eskalacja do osób
-  z flagą receives_escalations=True (dyrekcja) oraz do audytora.
+  z flagą receives_escalations=True (dyrekcja) oraz do inspektora.
 
 Do uruchamiania codziennie z harmonogramu (Harmonogram zadań Windows / cron):
     python manage.py send_nc_reminders

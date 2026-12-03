@@ -16,9 +16,6 @@
     {% if user.can_run_inspections or user.is_shift_user %}
     <a href="{% url 'inspection_list' %}" class="{% if request.resolver_match.url_name == 'inspection_list' or request.resolver_match.url_name == 'inspection_detail' or request.resolver_match.url_name == 'inspection_edit' %}active{% endif %}">Rejestr inspekcji</a>
     {% endif %}
-    {% if user.can_run_inspections %}
-    <a href="{% url 'inspection_type_select' %}" class="{% if request.resolver_match.url_name == 'inspection_type_select' or request.resolver_match.url_name == 'inspection_new' %}active{% endif %}">Nowa inspekcja</a>
-    {% endif %}
     <a href="{% url 'nonconformity_list' %}" class="{% if 'nonconformity' in request.resolver_match.url_name %}active{% endif %}">Rejestr niezgodności</a>
     <a href="{% url 'photo_gallery' %}" class="{% if request.resolver_match.url_name == 'photo_gallery' %}active{% endif %}">Galeria zdjęć</a>
     {% if user.can_view_reports %}
