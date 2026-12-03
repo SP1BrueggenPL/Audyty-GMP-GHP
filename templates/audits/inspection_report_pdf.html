@@ -51,7 +51,7 @@
   <div class="nc-block">
     <div class="nc-title">{{ row.nc.number }} &middot; {{ row.nc.checklist_point_label }} &mdash; {{ row.nc.gmp_category }}</div>
     <div>{{ row.nc.location_detail }}{% if row.nc.location_detail %} &mdash; {% endif %}{{ row.nc.description }}</div>
-    {% for p in row.photos %}<img class="nc-photo" src="{{ p.image.path }}">{% endfor %}
+    {% for p in row.photos %}<img class="nc-photo" src="{{ p.pdf_path }}">{% endfor %}
   </div>
   {% empty %}
   <p class="muted">Brak niezgodności.</p>

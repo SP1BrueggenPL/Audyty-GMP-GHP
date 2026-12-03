@@ -1,5 +1,7 @@
 """Generowanie PDF raportu inspekcji (xhtml2pdf) - do pobrania i załącznika e-mail."""
 import io
+import os
+import tempfile
 
 from django.conf import settings
 from django.template.loader import render_to_string
@@ -42,20 +44,49 @@ def _photo_is_valid(photo):
         return False
 
 
+# W raporcie zdjęcie ma ~90 px wysokości, więc pełna rozdzielczość z telefonu (kilka MB na zdjęcie)
+# tylko puchnie PDF - a załącznik maila nie może przekroczyć limitu ACS (10 MB razem z base64).
+PDF_PHOTO_MAX_SIDE = 600
+PDF_PHOTO_QUALITY = 70
+
+
+def _downscaled_photo(photo, tmp_dir):
+    """Zapisuje zmniejszoną kopię zdjęcia (JPEG) w katalogu tymczasowym i zwraca jej ścieżkę;
+    None, jeśli się nie da (wtedy zdjęcie jest pomijane)."""
+    try:
+        from PIL import Image, ImageOps
+        with Image.open(photo.image.path) as im:
+            im = ImageOps.exif_transpose(im)
+            im.thumbnail((PDF_PHOTO_MAX_SIDE, PDF_PHOTO_MAX_SIDE))
+            out = os.path.join(tmp_dir, f"p{photo.pk}.jpg")
+            im.convert("RGB").save(out, "JPEG", quality=PDF_PHOTO_QUALITY, optimize=True)
+        return out
+    except Exception:  # noqa: BLE001 - uszkodzone/nieczytelne zdjęcie pomijamy, nie psujemy raportu
+        return None
+
+
 def render_inspection_pdf(inspection, section_results, nonconformities, app_link=""):
     """Zwraca bytes gotowego PDF-a raportu inspekcji, albo None jeśli generowanie się nie powiodło."""
-    nc_data = [
-        {"nc": nc, "photos": [p for p in nc.photos.all() if _photo_is_valid(p)]}
-        for nc in nonconformities
-    ]
-    html = render_to_string("audits/inspection_report_pdf.html", {
-        "inspection": inspection,
-        "section_results": section_results,
-        "nc_data": nc_data,
-        "app_link": app_link,
-    })
-    buf = io.BytesIO()
-    status = pisa.CreatePDF(io.StringIO(html), dest=buf)
-    if status.err:
-        return None
-    return buf.getvalue()
+    with tempfile.TemporaryDirectory() as tmp_dir:
+        nc_data = []
+        for nc in nonconformities:
+            photos = []
+            for p in nc.photos.all():
+                if not _photo_is_valid(p):
+                    continue
+                path = _downscaled_photo(p, tmp_dir)
+                if path:
+                    p.pdf_path = path
+                    photos.append(p)
+            nc_data.append({"nc": nc, "photos": photos})
+        html = render_to_string("audits/inspection_report_pdf.html", {
+            "inspection": inspection,
+            "section_results": section_results,
+            "nc_data": nc_data,
+            "app_link": app_link,
+        })
+        buf = io.BytesIO()
+        status = pisa.CreatePDF(io.StringIO(html), dest=buf)
+        if status.err:
+            return None
+        return buf.getvalue()

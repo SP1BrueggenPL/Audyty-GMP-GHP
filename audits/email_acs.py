@@ -24,6 +24,7 @@ except ImportError:  # pragma: no cover
 CONNECTION_TIMEOUT_SECONDS = 10
 READ_TIMEOUT_SECONDS = 30
 POLL_TIMEOUT_SECONDS = 45
+MAX_ATTACHMENT_BYTES = 6 * 1024 * 1024  # ~8 MB po base64 - bezpiecznie poniżej limitu 10 MB
 
 
 def _is_configured():
@@ -53,7 +54,14 @@ def send_report_email(subject, body_text, recipients, pdf_bytes=None, pdf_filena
             "content": {"subject": subject, "plainText": body_text},
             "recipients": {"to": [{"address": r} for r in recipients]},
         }
-        if pdf_bytes:
+        if pdf_bytes and len(pdf_bytes) > MAX_ATTACHMENT_BYTES:
+            # Limit ACS: cała wiadomość < 10 MB, a base64 powiększa załącznik o ~1/3.
+            # Wysyłamy maila z linkiem do raportu w aplikacji zamiast załącznika.
+            message["content"]["plainText"] += (
+                "\n\n(Raport PDF jest zbyt duży, aby dołączyć go do wiadomości - "
+                "pobierz go z aplikacji, korzystając z linku powyżej.)"
+            )
+        elif pdf_bytes:
             message["attachments"] = [{
                 "name": pdf_filename,
                 "contentType": "application/pdf",
