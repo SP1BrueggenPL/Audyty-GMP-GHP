@@ -45,11 +45,13 @@ def _unique(addresses):
 
 
 def report_recipients(inspection):
-    """(do, dw): DO = inspektor + osoby odpowiedzialne za niezgodności z tej inspekcji;
-    DW = pula adresów obszaru ze strony Użytkownicy (bez powtórzeń z DO)."""
+    """(do, dw): DO = inspektor + przedstawiciele obszaru z tej zmiany (pole „Wybrani” w inspekcji)
+    + osoby odpowiedzialne za niezgodności z tej inspekcji; DW = pula adresów obszaru ze strony
+    Użytkownicy (bez powtórzeń z DO). Adresy tylko aktywnych osób, które mają wpisany e-mail."""
     to = [inspection.inspector.email]
+    to += [u.email for u in inspection.area_representatives.filter(is_active=True)]
     for nc in inspection.nonconformities.select_related("responsible_person"):
-        if nc.responsible_person_id:
+        if nc.responsible_person_id and nc.responsible_person.is_active:
             to.append(nc.responsible_person.email)
     to = _unique(to)
     cc = [a for a in _unique(ReportCcPool.emails_for_department(_department(inspection)))
