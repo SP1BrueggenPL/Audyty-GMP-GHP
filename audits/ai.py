@@ -153,10 +153,26 @@ def suggest_nc_description(photo=None, past_examples=None, item=None, all_points
                 "mismatch_reason": None, "error": str(exc)}
 
 
+STYLE_HINT = (
+    "Styl: jak krótki komentarz inspektora w mailu do zespołu - życzliwy, rzeczowy, konkretny, "
+    "po polsku, bez emotikon, bez wyrażeń w stylu raportu urzędowego."
+)
+
 POSITIVE_PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakładzie produkcji spożywczej.
 Podczas inspekcji {ok_count} z {total_count} punktów checklisty było zgodnych (bez niezgodności).
 Napisz 2-3 krótkie, konkretne, pozytywne zdania podsumowujące ten dobry wynik i ogólne wrażenie
 porządku - bez wymieniania konkretnych niezgodności (nie znasz ich treści, nie wspominaj o nich).
+{style}
+
+Odpowiedz WYŁĄCZNIE w formacie wypunktowanym, każdy punkt w osobnej linii zaczynającej się
+od "* ", bez dodatkowych komentarzy, nagłówków ani markdown poza gwiazdkami punktów."""
+
+ALL_OK_PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakładzie produkcji spożywczej.
+Podczas inspekcji WSZYSTKIE {total_count} punktów checklisty było zgodnych - nie stwierdzono żadnej niezgodności.
+Napisz 2-3 krótkie, ciepłe i konkretne punkty z gratulacjami dla zespołu: obszar w bardzo dobrym stanie
+higienicznym i porządkowym, pracownicy przestrzegają zasad, zachęta do utrzymania poziomu ("tak trzymać").
+Nie wymyślaj szczegółów, których nie znasz (konkretnych maszyn, pomieszczeń, osób).
+{style}
 
 Odpowiedz WYŁĄCZNIE w formacie wypunktowanym, każdy punkt w osobnej linii zaczynającej się
 od "* ", bez dodatkowych komentarzy, nagłówków ani markdown poza gwiazdkami punktów."""
@@ -165,6 +181,7 @@ IMPROVEMENT_PROMPT_TEMPLATE = """Jesteś asystentem inspektora GMP/GHP w zakład
 Poniżej lista niezgodności znalezionych podczas inspekcji (tylko numer punktu checklisty i opis -
 bez nazwisk, działów ani lokalizacji). Napisz rzeczowe, konstruktywne podsumowanie tego, co wymaga
 poprawy - bez oskarżycielskiego tonu, w 2-4 krótkich punktach (możesz grupować podobne niezgodności).
+{style}
 
 Znalezione niezgodności (punkt - opis):
 {items}
@@ -199,9 +216,6 @@ def suggest_inspection_summary(nc_points, ok_count, total_count):
     if not _is_configured():
         return {"available": False, "summary_good": None, "summary_to_fix": None,
                 "error": "Azure OpenAI nie jest skonfigurowane."}
-    if not nc_points:
-        return {"available": True, "summary_good": None, "summary_to_fix": None,
-                "error": "Brak niezgodności do podsumowania."}
 
     try:
         client = AzureOpenAI(
@@ -212,12 +226,30 @@ def suggest_inspection_summary(nc_points, ok_count, total_count):
             max_retries=1,
         )
 
+        if not nc_points:
+            # Brak niezgodności = wszystko w porządku: podsumowanie pozytywne, a nie błąd "brak danych".
+            response = client.chat.completions.create(
+                model=settings.AZURE_OPENAI_DEPLOYMENT,
+                messages=[{
+                    "role": "user",
+                    "content": ALL_OK_PROMPT_TEMPLATE.format(total_count=total_count, style=STYLE_HINT),
+                }],
+                max_tokens=250,
+                temperature=0.4,
+            )
+            good_lines = [f"* Wszystkie {total_count} punktów checklisty zgodne - nie stwierdzono niezgodności."]
+            good_lines += _parse_bullets(response.choices[0].message.content)
+            return {
+                "available": True, "summary_good": "\n".join(good_lines),
+                "summary_to_fix": "* Brak niezgodności - nie ma elementów wymagających poprawy.", "error": None,
+            }
+
         good_lines = [f"* {ok_count} z {total_count} punktów checklisty bez niezgodności."]
         good_response = client.chat.completions.create(
             model=settings.AZURE_OPENAI_DEPLOYMENT,
             messages=[{
                 "role": "user",
-                "content": POSITIVE_PROMPT_TEMPLATE.format(ok_count=ok_count, total_count=total_count),
+                "content": POSITIVE_PROMPT_TEMPLATE.format(ok_count=ok_count, total_count=total_count, style=STYLE_HINT),
             }],
             max_tokens=200,
             temperature=0.4,
@@ -229,7 +261,7 @@ def suggest_inspection_summary(nc_points, ok_count, total_count):
             model=settings.AZURE_OPENAI_DEPLOYMENT,
             messages=[{
                 "role": "user",
-                "content": IMPROVEMENT_PROMPT_TEMPLATE.format(items=items_text),
+                "content": IMPROVEMENT_PROMPT_TEMPLATE.format(items=items_text, style=STYLE_HINT),
             }],
             max_tokens=300,
             temperature=0.4,

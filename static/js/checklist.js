@@ -175,6 +175,31 @@ document.addEventListener("DOMContentLoaded", function () {
     });
   }
 
+  // Opcja awaryjna na tablecie: pole z capture="environment" otwiera zawsze aparat, więc dodajemy
+  // przycisk z drugim, zwykłym polem pliku (bez capture) - otwiera galerię/pliki urządzenia.
+  // Wybrane zdjęcia trafiają do tej samej obsługi co zdjęcia z aparatu (funkcja onFiles).
+  function addDeviceGalleryButton(wrap, onFiles) {
+    var pick = document.createElement("input");
+    pick.type = "file";
+    pick.accept = "image/*";
+    pick.multiple = true;
+    pick.style.display = "none";
+    var btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "btn btn-outline btn-sm";
+    btn.style.marginTop = ".4rem";
+    btn.style.marginRight = ".4rem";
+    btn.textContent = "📁 Wybierz z galerii urządzenia";
+    btn.addEventListener("click", function () { pick.click(); });
+    pick.addEventListener("change", function () {
+      var chosen = Array.prototype.slice.call(pick.files || []);
+      pick.value = "";
+      if (chosen.length) onFiles(chosen);
+    });
+    wrap.appendChild(pick);
+    wrap.insertBefore(btn, wrap.firstChild);
+  }
+
   function enhancePhotoInputDraft(input) {
     var slot = photoSlot(input);
     if (!slot || !uploadUrl) return false;
@@ -347,9 +372,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }
     });
 
-    input.addEventListener("change", function () {
-      var incoming = Array.prototype.slice.call(input.files || []);
-      input.value = ""; // pliki przejmuje lista "entries" - pole zostaje puste, żeby ten sam plik dało się wybrać ponownie
+    function addIncoming(incoming) {
       var room = MAX_PHOTOS - existingCount() - entries.length;
       if (incoming.length > room) {
         alert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
@@ -360,7 +383,14 @@ document.addEventListener("DOMContentLoaded", function () {
         upload(entry);
       });
       render();
+    }
+
+    input.addEventListener("change", function () {
+      var incoming = Array.prototype.slice.call(input.files || []);
+      input.value = ""; // pliki przejmuje lista "entries" - pole zostaje puste, żeby ten sam plik dało się wybrać ponownie
+      addIncoming(incoming);
     });
+    addDeviceGalleryButton(wrap, addIncoming);
 
     if (galleryBtn) {
       galleryBtn.addEventListener("click", function () {
@@ -438,8 +468,7 @@ document.addEventListener("DOMContentLoaded", function () {
       countEl.textContent = files.length + " / " + MAX_PHOTOS + " zdjęć";
     }
 
-    input.addEventListener("change", function () {
-      var incoming = Array.prototype.slice.call(input.files || []);
+    function addIncomingLegacy(incoming) {
       var room = MAX_PHOTOS - files.length;
       if (incoming.length > room && room >= 0) {
         alert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
@@ -447,7 +476,12 @@ document.addEventListener("DOMContentLoaded", function () {
       incoming.slice(0, Math.max(room, 0)).forEach(function (f) { files.push(f); });
       rebuildInputFiles();
       render();
+    }
+
+    input.addEventListener("change", function () {
+      addIncomingLegacy(Array.prototype.slice.call(input.files || []));
     });
+    addDeviceGalleryButton(wrap, addIncomingLegacy);
 
     render();
   }
@@ -1249,12 +1283,17 @@ document.addEventListener("DOMContentLoaded", function () {
   var autosaveStatusEl = document.getElementById("autosave-status");
   var autosaveTimer = null;
   var autosaveScheduled = false;
+  var finishing = false;      // trwa/zakończyło się "Zakończ inspekcję" - autozapis się już nie uruchamia
+  var autosaveStopped = false; // serwer odpowiedział, że inspekcja jest już zakończona
+  var lastAutosaveOk = false;
 
   function setAutosaveStatus(text) {
     if (autosaveStatusEl) autosaveStatusEl.textContent = text;
   }
 
-  function doAutosave() {
+  function doAutosave(force) {
+    if (autosaveStopped || (finishing && !force)) return Promise.resolve();
+    lastAutosaveOk = false;
     var fd = new FormData(form);
     fd.set("autosave", "1");
     setAutosaveStatus("Zapisywanie…");
@@ -1264,7 +1303,15 @@ document.addEventListener("DOMContentLoaded", function () {
       .then(readJson)
       .then(function (res) {
         var data = res.data;
+        if (data.finished) {
+          // Ta inspekcja została już zakończona (np. w innej karcie) - autozapis nie ma prawa jej zmieniać.
+          autosaveStopped = true;
+          setAutosaveStatus("Ta inspekcja jest już zakończona - otwieram jej widok…");
+          if (data.finished_url) window.location.href = data.finished_url;
+          return;
+        }
         if (data.saved) {
+          lastAutosaveOk = true;
           Object.keys(data.item_nc_ids || {}).forEach(function (itemId) {
             var forItem = data.item_nc_ids[itemId];
             Object.keys(forItem).forEach(function (i) {
@@ -1289,7 +1336,7 @@ document.addEventListener("DOMContentLoaded", function () {
   }
 
   function requestAutosave() {
-    if (autosaveScheduled) return;
+    if (autosaveScheduled || autosaveStopped || finishing) return;
     autosaveScheduled = true;
     enqueue(function () {
       autosaveScheduled = false;
@@ -1429,17 +1476,38 @@ document.addEventListener("DOMContentLoaded", function () {
     form.addEventListener("submit", function (e) {
       if (form.dataset.submitReady === "1") return;
       e.preventDefault();
+      if (finishing) return; // podwójne kliknięcie "Zakończ" - jedno zakończenie wystarczy
+      finishing = true;
+      if (autosaveTimer) clearTimeout(autosaveTimer);
+      var submitButtons = form.querySelectorAll('button[type="submit"], input[type="submit"]');
+      submitButtons.forEach(function (b) { b.disabled = true; });
+      function abort(message) {
+        finishing = false;
+        submitButtons.forEach(function (b) { b.disabled = false; });
+        setAutosaveStatus("");
+        alert(message);
+      }
       setAutosaveStatus("Czekam, aż zapiszą się wszystkie zdjęcia…");
       whenIdle().then(function () {
         var bad = photosNotSaved();
         if (bad.length) {
-          setAutosaveStatus("");
-          alert(bad.length + " zdjęć nie zostało jeszcze zapisanych (czerwone miniatury). " +
+          abort(bad.length + " zdjęć nie zostało jeszcze zapisanych (czerwone miniatury). " +
             "Kliknij „Ponów” przy każdym z nich albo usuń je (✕), a potem zakończ inspekcję.");
           return;
         }
-        form.dataset.submitReady = "1";
-        form.submit();
+        // Zapis kontrolny przed zakończeniem: jeśli nie ma połączenia z serwerem, NIE kończymy
+        // (zakończenie "w próżnię" gubiło dane) - wszystko zostaje w formularzu do ponowienia.
+        setAutosaveStatus("Zapisuję inspekcję przed zakończeniem…");
+        return enqueue(function () { return doAutosave(true); }).then(whenIdle).then(function () {
+          if (autosaveStopped) return; // inspekcja już zakończona - przekierowanie do jej widoku trwa
+          if (!lastAutosaveOk) {
+            abort("Nie udało się zapisać inspekcji na serwerze (brak połączenia albo brakuje daty/obszaru). " +
+              "Dane są nadal w formularzu - sprawdź połączenie i kliknij „Zakończ” ponownie.");
+            return;
+          }
+          form.dataset.submitReady = "1";
+          form.submit();
+        });
       });
     });
 

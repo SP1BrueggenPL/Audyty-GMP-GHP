@@ -64,7 +64,23 @@
 
 <div class="card">
   <h2 style="font-size:1.05rem;">Podsumowanie</h2>
-  {% if inspection.summary_good or inspection.summary_to_fix %}
+  {% if user.has_full_access and inspection.status != 'DRAFT' %}
+  <form id="summary-form" method="post" action="{% url 'inspection_summary_save' inspection.pk %}">
+    {% csrf_token %}
+    <div class="field">
+      <label for="summary-good">🙂 Co było ok</label>
+      <textarea id="summary-good" name="summary_good" rows="4" placeholder="Jeden punkt w wierszu">{{ inspection.summary_good }}</textarea>
+    </div>
+    <div class="field">
+      <label for="summary-to-fix">😐 Co jest do poprawki</label>
+      <textarea id="summary-to-fix" name="summary_to_fix" rows="4" placeholder="Jeden punkt w wierszu">{{ inspection.summary_to_fix }}</textarea>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Zapisz podsumowanie</button>
+    <button type="button" id="ai-summary-btn" class="btn btn-outline btn-sm">🤖 Wygeneruj podsumowanie AI</button>
+    <span id="summary-status" class="muted" style="margin-left:.5rem;"></span>
+  </form>
+  <p class="help-text">Podsumowanie trafia do raportu PDF i maila. Możesz wpisać je ręcznie albo poprosić AI o propozycję (do sprawdzenia i poprawy w oknie przed zatwierdzeniem). Przy inspekcji bez niezgodności AI przygotuje podsumowanie pozytywne.</p>
+  {% elif inspection.summary_good or inspection.summary_to_fix %}
     <h3 class="subhead">🙂 Co było ok</h3>
     <ul>{% for line in inspection.summary_good|bulletlines %}<li>{{ line }}</li>{% empty %}<li class="muted">—</li>{% endfor %}</ul>
     <h3 class="subhead">😐 Co jest do poprawki</h3>
@@ -72,35 +88,46 @@
   {% else %}
     <p class="muted">Podsumowanie nie zostało jeszcze utworzone.</p>
   {% endif %}
-  {% if user.has_full_access %}
-  <button type="button" id="ai-summary-btn" class="btn btn-outline btn-sm" style="margin-top:.5rem;">🤖 Wygeneruj podsumowanie AI</button>
-  <p class="help-text">AI przygotuje propozycję (na bazie zanonimizowanych niezgodności) w oknie do sprawdzenia i poprawy - zapisze się dopiero po zatwierdzeniu.</p>
-  <form id="summary-csrf-form" method="post" style="display:none;">{% csrf_token %}</form>
-  {% endif %}
 </div>
 {% endblock %}
+
 {% block extra_js %}
 {% if user.has_full_access %}
 <script src="{% static 'js/summary_popup.js' %}?v={% now 'U' %}"></script>
 <script>
 document.addEventListener("DOMContentLoaded", function () {
-  var btn = document.getElementById("ai-summary-btn");
-  if (!btn) return;
-  var csrf = document.querySelector('#summary-csrf-form input[name="csrfmiddlewaretoken"]').value;
-  btn.addEventListener("click", function () {
+  var form = document.getElementById("summary-form");
+  if (!form) return;
+  var csrf = form.querySelector('input[name="csrfmiddlewaretoken"]').value;
+  var good = document.getElementById("summary-good");
+  var toFix = document.getElementById("summary-to-fix");
+  var statusEl = document.getElementById("summary-status");
+
+  function save(g, f) {
+    var fd = new FormData();
+    fd.append("summary_good", g);
+    fd.append("summary_to_fix", f);
+    statusEl.textContent = "Zapisuję…";
+    return fetch(form.action, { method: "POST", body: fd, headers: { "X-CSRFToken": csrf }, credentials: "same-origin" })
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        if (data.ok) { good.value = g; toFix.value = f; statusEl.textContent = "Zapisano."; }
+        else statusEl.textContent = data.error || "Nie udało się zapisać podsumowania.";
+      })
+      .catch(function () { statusEl.textContent = "Błąd połączenia - podsumowanie nie zostało zapisane."; });
+  }
+
+  form.addEventListener("submit", function (e) {
+    e.preventDefault();
+    save(good.value.trim(), toFix.value.trim());
+  });
+
+  document.getElementById("ai-summary-btn").addEventListener("click", function () {
     openSummaryPopup({
       url: "{% url 'suggest_inspection_summary' %}",
       inspectionId: "{{ inspection.pk }}",
       csrf: csrf,
-      onApprove: function (g, f) {
-        var fd = new FormData();
-        fd.append("summary_good", g);
-        fd.append("summary_to_fix", f);
-        fetch("{% url 'inspection_summary_save' inspection.pk %}", { method: "POST", body: fd, headers: { "X-CSRFToken": csrf }, credentials: "same-origin" })
-          .then(function (r) { return r.json(); })
-          .then(function (data) { if (data.ok) location.reload(); else alert(data.error || "Nie udało się zapisać podsumowania."); })
-          .catch(function () { alert("Błąd połączenia - podsumowanie nie zostało zapisane."); });
-      },
+      onApprove: function (g, f) { save(g, f); },
     });
   });
 });

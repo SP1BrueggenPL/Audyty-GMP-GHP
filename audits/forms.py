@@ -140,7 +140,7 @@ class InspectionAdminEditForm(forms.ModelForm):
         fields = [
             "inspected_at", "area_detail", "shift", "inspector",
             "lines_working", "lines_not_working_cleaning", "lines_not_working_stopped", "rooms_checked",
-            "status", "summary_good", "summary_to_fix", "comment", "report_recipients",
+            "status",
         ]
         widgets = {
             "inspected_at": forms.DateTimeInput(attrs={"type": "datetime-local"}, format="%Y-%m-%dT%H:%M"),
@@ -148,9 +148,6 @@ class InspectionAdminEditForm(forms.ModelForm):
             "lines_not_working_cleaning": forms.Textarea(attrs={"rows": 2}),
             "lines_not_working_stopped": forms.Textarea(attrs={"rows": 2}),
             "rooms_checked": forms.Textarea(attrs={"rows": 2, "class": "rooms-checked-textarea"}),
-            "summary_good": forms.Textarea(attrs={"rows": 3}),
-            "summary_to_fix": forms.Textarea(attrs={"rows": 3}),
-            "comment": forms.Textarea(attrs={"rows": 3}),
         }
 
     def __init__(self, *args, **kwargs):

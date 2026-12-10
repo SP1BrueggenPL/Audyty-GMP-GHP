@@ -424,7 +424,6 @@ def inspection_summary_save(request, pk):
     inspection.summary_good = request.POST.get("summary_good", "").strip()
     inspection.summary_to_fix = request.POST.get("summary_to_fix", "").strip()
     inspection.save(update_fields=["summary_good", "summary_to_fix", "updated_at"])
-    messages.success(request, "Podsumowanie zapisane.")
     return JsonResponse({"ok": True})
 
 
@@ -533,7 +532,19 @@ def inspection_edit(request, pk):
 
     if request.method == "POST":
         autosave = request.POST.get("autosave") == "1"
+        if autosave and not was_draft:
+            # Spóźniony autozapis (np. z zerwanego/wolnego połączenia) po zakończeniu inspekcji -
+            # nie wolno mu nic zmieniać (wcześniej cofał status na "wersja robocza").
+            return JsonResponse({
+                "saved": False, "finished": True,
+                "finished_url": reverse("inspection_detail", args=[inspection.pk]),
+            })
         form = InspectionAdminEditForm(request.POST, instance=inspection)
+        if was_draft:
+            # Status i inspektora wersji roboczej ustala wyłącznie serwer - ukryte pola z (możliwie
+            # nieaktualnej) strony nie mogą ich nadpisać.
+            form.fields["status"].disabled = True
+            form.fields["inspector"].disabled = True
         missing_required = [] if autosave else _missing_required_nc_fields(request.POST, sections)
         if missing_required and not was_draft:
             # Edycja zapisanej inspekcji z brakami: nic nie zapisujemy, pokazujemy błędy.
@@ -545,8 +556,20 @@ def inspection_edit(request, pk):
             item_nc_ids = {}
             extra_nc_ids = {}
             with transaction.atomic():
+                # Blokada wiersza: autozapis i "Zakończ" nie mogą się wzajemnie nadpisać.
+                locked_status = (
+                    Inspection.objects.select_for_update().values_list("status", flat=True).get(pk=inspection.pk)
+                )
+                if autosave and locked_status != InspectionStatus.DRAFT:
+                    return JsonResponse({
+                        "saved": False, "finished": True,
+                        "finished_url": reverse("inspection_detail", args=[inspection.pk]),
+                    })
+                draft_flow = locked_status == InspectionStatus.DRAFT
                 inspection = form.save(commit=False)
-                if not autosave and not missing_required and was_draft and inspection.status == InspectionStatus.DRAFT:
+                if was_draft:
+                    inspection.status = locked_status  # nie cofaj/nie zmieniaj statusu z nieaktualnej kopii
+                if not autosave and not missing_required and draft_flow:
                     inspection.status = InspectionStatus.SUBMITTED
                 inspection.save()
                 inspection_day = timezone.localtime(inspection.inspected_at).date()
@@ -560,7 +583,9 @@ def inspection_edit(request, pk):
                 for section in sections:
                     for subsection in section.subsections.all():
                         for item in subsection.items.all():
-                            result = request.POST.get(f"item_{item.id}_result", ItemResult.OK)
+                            if f"item_{item.id}_result" not in request.POST:
+                                continue  # niepełny formularz - nie zakładamy "OK" i niczego nie kasujemy
+                            result = request.POST.get(f"item_{item.id}_result")
                             note = request.POST.get(f"item_{item.id}_note", "").strip()
                             InspectionItemResult.objects.update_or_create(
                                 inspection=inspection, item=item, defaults={"result": result, "note": note},
@@ -603,9 +628,14 @@ def inspection_edit(request, pk):
                                     NonConformityPhoto.objects.create(nonconformity=nc, image=photo)
 
                             if not autosave:
-                                NonConformity.objects.filter(
+                                stale = NonConformity.objects.filter(
                                     inspection=inspection, checklist_item=item, is_extra=False,
-                                ).exclude(pk__in=kept_ids).delete()
+                                ).exclude(pk__in=kept_ids)
+                                if draft_flow and result == ItemResult.NC:
+                                    # Zakończenie wersji roboczej: niezgodności punktu oznaczonego NC kasują się
+                                    # WYŁĄCZNIE jawnie (przycisk usuń) - brak w formularzu nie znaczy "usuń".
+                                    stale = stale.none()
+                                stale.delete()
 
                 # --- dodatkowe niezgodności (bez konkretnego punktu / dowolny wybrany punkt) ---
                 extra_total = int(request.POST.get("extra-TOTAL_FORMS", 0) or 0)
@@ -647,9 +677,9 @@ def inspection_edit(request, pk):
                     for photo in request.FILES.getlist(prefix + "photos"):
                         NonConformityPhoto.objects.create(nonconformity=nc, image=photo)
 
-                if autosave:
-                    # Autozapis nigdy nie kasuje "z domysłu" - usuwa tylko niezgodności, które
-                    # użytkownik jawnie usunął przyciskiem (ich id wysyła JS w delete_nc_ids).
+                if autosave or draft_flow:
+                    # Wersja robocza (autozapis i "Zakończ") nigdy nie kasuje "z domysłu" - usuwa tylko
+                    # niezgodności, które użytkownik jawnie usunął przyciskiem (id w delete_nc_ids).
                     explicit = [int(v) for v in request.POST.get("delete_nc_ids", "").split(",") if v.strip().isdigit()]
                     inspection.nonconformities.filter(pk__in=explicit).delete()
                 else:
@@ -667,7 +697,7 @@ def inspection_edit(request, pk):
                 # Wersja robocza zapisana (nic nie przepadło), ale NIE zakończona.
                 _flash_missing_required(request, missing_required, saved_as_draft=True)
                 return redirect("inspection_edit", pk=inspection.pk)
-            messages.success(request, "Inspekcja zakończona i zapisana." if was_draft else "Inspekcja zaktualizowana.")
+            messages.success(request, "Inspekcja zakończona i zapisana." if draft_flow else "Inspekcja zaktualizowana.")
             without_description = inspection.nonconformities.filter(description=NC_PLACEHOLDER_DESCRIPTION).count()
             if without_description:
                 messages.warning(
