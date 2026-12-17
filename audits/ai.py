@@ -37,7 +37,7 @@ Punkt {item_number}: {item_description}
 Zadanie:
 1. Oceń, czy to, co widać na zdjęciu, tematycznie pasuje do TEGO punktu checklisty powyżej.
 2. Jeśli PASUJE: zaproponuj krótki, konkretny opis niezgodności (1-3 zdania po polsku, w stylu
-   audytowym: co i gdzie jest niezgodne). Nie wymyślaj lokalizacji, których nie widać na zdjęciu -
+   inspekcyjnym: co i gdzie jest niezgodne). Nie wymyślaj lokalizacji, których nie widać na zdjęciu -
    jeśli nie jesteś w stanie jej określić, opisz tylko charakter niezgodności.
 3. Jeśli NIE PASUJE (zdjęcie wyraźnie dotyczy innego tematu niż ten punkt) - i tak zaproponuj
    opis tego, co widać, ale DODATKOWO w polu NIEDOPASOWANIE wskaż najlepiej pasujący punkt

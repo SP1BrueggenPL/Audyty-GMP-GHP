@@ -3,8 +3,8 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <h1>Panel audytów GMP/GHP</h1>
-    <p>Witaj, {{ user.get_full_name|default:user.username }}. Oto aktualny stan audytów i niezgodności.</p>
+    <h1>Panel inspekcji GMP/GHP</h1>
+    <p>Witaj, {{ user.get_full_name|default:user.username }}. Oto aktualny stan inspekcji i niezgodności.</p>
   </div>
   {% if user.can_run_inspections %}<a href="{% url 'inspection_type_select' %}" class="btn btn-primary">+ Nowa inspekcja</a>{% endif %}
 </div>

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Audyty GMP/GHP{% endblock %} · Brüggen Polska</title>
+<title>{% block title %}Inspekcje GMP/GHP{% endblock %} · Brüggen Polska</title>
 <link rel="stylesheet" href="{% static 'css/brand.css' %}?v={% now 'U' %}">
 {% block extra_head %}{% endblock %}
 </head>
 <body>
 {% if user.is_authenticated %}
 <div class="topbar no-print">
-  <div class="brand">Audyty GMP/GHP</div>
+  <div class="brand">Inspekcje GMP/GHP</div>
   <nav>
     <a href="{% url 'dashboard' %}" class="{% if request.resolver_match.url_name == 'dashboard' %}active{% endif %}">Panel</a>
     {% if user.can_run_inspections or user.is_shift_user %}
@@ -46,7 +46,7 @@
 </div>
 
 <footer class="app-footer no-print">
-  Wewnętrzny system audytów GMP/GHP · H. &amp; J. Brüggen KG · dane wyłącznie do celów służbowych
+  Wewnętrzny system inspekcji GMP/GHP · H. &amp; J. Brüggen KG · dane wyłącznie do celów służbowych
 </footer>
 {% block extra_js %}{% endblock %}
 <script src="{% static 'js/lightbox.js' %}?v={% now 'U' %}"></script>

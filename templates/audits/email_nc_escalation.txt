@@ -11,4 +11,4 @@ Inspektor: {{ nc.inspector }}
 Sprawa wymaga interwencji.
 
 Pozdrawiamy,
-Zespół audytów GMP/GHP
+Zespół inspekcji GMP/GHP

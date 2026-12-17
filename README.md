@@ -1,4 +1,4 @@
-# Audyty GMP/GHP — baza aplikacji (Django)
+# Inspekcje GMP/GHP — baza aplikacji (Django)
 
 Cyfrowa wersja procesu inspekcji GMP/GHP (WCE/WPP, WLS, WED) opisanego w
 `Wytyczne/Process.docx`: checklisty (edytowalne w samej aplikacji), automatyczne

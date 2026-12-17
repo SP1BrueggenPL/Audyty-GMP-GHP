@@ -3,8 +3,8 @@
 {% block content %}
 <div style="max-width:380px;margin:4rem auto;">
   <div class="card">
-    <h1 style="text-align:center;">Audyty GMP/GHP</h1>
-    <p class="muted" style="text-align:center;margin-bottom:1.5rem;">Zaloguj się, aby przejść do panelu audytów</p>
+    <h1 style="text-align:center;">Inspekcje GMP/GHP</h1>
+    <p class="muted" style="text-align:center;margin-bottom:1.5rem;">Zaloguj się, aby przejść do panelu inspekcji</p>
     <form method="post">
       {% csrf_token %}
       {% if form.errors %}<div class="messages"><li class="error" style="list-style:none;padding:.5rem 1rem;border-radius:10px;">Nieprawidłowa nazwa użytkownika lub hasło.</li></div>{% endif %}

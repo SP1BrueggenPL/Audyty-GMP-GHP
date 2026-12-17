@@ -2,7 +2,7 @@
 setlocal
 cd /d "%~dp0"
 
-echo === Audyty GMP/GHP - uruchamianie aplikacji ===
+echo === Inspekcje GMP/GHP - uruchamianie aplikacji ===
 
 python --version >nul 2>&1
 if errorlevel 1 (
