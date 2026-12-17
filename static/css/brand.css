@@ -744,6 +744,12 @@ table.nice td.score-bad { background: #FDEAEA; color: var(--coral); font-weight:
 .point-option.is-current { opacity: .45; cursor: default; }
 .point-option .point-tag { color: var(--coral); font-size: .75rem; margin-left: .35rem; }
 
+/* Lista pozycji w oknie komunikatu aplikacji (blokada zapisu). */
+.app-dialog-list { max-height: 45vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: .75rem; }
+.app-dialog-item { display: block; width: 100%; text-align: left; padding: .7rem .8rem; border: 0; border-bottom: 1px solid var(--border); background: var(--white); font-size: .9rem; line-height: 1.3; cursor: pointer; }
+.app-dialog-item:last-child { border-bottom: 0; }
+.app-dialog-item:active { background: #FFF1F1; }
+
 /* Pola wymagane przy niezgodności i komunikat o brakach. */
 .req { color: var(--coral); font-weight: 700; }
 .invalid-field { border: 2px solid var(--coral) !important; background: #FFF1F1 !important; }

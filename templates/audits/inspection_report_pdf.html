@@ -19,6 +19,7 @@
   .score-bad { background: #FDEAEA; color: #FF4143; }
   .badge { display: inline-block; padding: 4px 10px; border-radius: 10px; }
   .nc-block { border-top: 1px solid #E7DCDD; padding-top: 8px; margin-top: 8px; }
+  .nc-person { margin-top: 2px; font-size: 9pt; }
   .nc-photo { height: 90px; margin: 4px 6px 4px 0; }
   .footer-link { color: #FF4143; }
   .summary-list { margin: 2px 0 10px 0; padding-left: 18px; }
@@ -51,6 +52,7 @@
   <div class="nc-block">
     <div class="nc-title">{{ row.nc.number }} &middot; {{ row.nc.checklist_point_label }} &mdash; {{ row.nc.gmp_category }}</div>
     <div>{{ row.nc.location_detail }}{% if row.nc.location_detail %} &mdash; {% endif %}{{ row.nc.description }}</div>
+    {% if row.person %}<div class="nc-person"><strong>Osoba odpowiedzialna:</strong> {{ row.person }}</div>{% endif %}
     {% for p in row.photos %}<img class="nc-photo" src="{{ p.pdf_path }}">{% endfor %}
   </div>
   {% empty %}

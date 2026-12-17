@@ -5,7 +5,7 @@ z listą punktów: co dobrze / co do poprawy, prośba o uzupełnienie NC). Nie u
 danych osobowych poza imieniem inspektora w podpisie."""
 import re
 
-from accounts.models import ROLE_DEPARTMENTS, Department, ReportCcPool, User
+from accounts.models import ROLE_DEPARTMENTS, Department, ReportCcPool, Role, User
 from django.db.models import Q
 from django.utils import timezone
 
@@ -21,6 +21,13 @@ AREA_LOCATIVE = {
     Department.WCE: "Produkcji", Department.WPP: "Pakowni", Department.KONF: "Miksowania",
     Department.WLS: "Magazynu", Department.WED: "Działu Technicznego",
 }
+
+
+# Zdanie o niezgodnościach - za każdym razem takie samo, niezależnie od liczby NC w inspekcji.
+NC_DEADLINE_SENTENCE = (
+    "NC wpisane do arkusza niezgodności – proszę o podjęcie i udokumentowanie działań bez zbędnej zwłoki, "
+    "czyli max do końca najbliższej \"trójki\" drugich zmian, po uzupełnieniu proszę o info, że dane są uzupełnione."
+)
 
 
 def _department(inspection):
@@ -45,22 +52,36 @@ def _unique(addresses):
     return result
 
 
+def area_shift_users(inspection):
+    """Aktywne osoby z tą samą zmianą ORAZ z działu inspekcji (rola działowa pasująca do obszaru albo
+    Dział na koncie) - nie osoby z innych działów (np. Logistyka przy inspekcji Produkcji), choć mają
+    tę samą literę zmiany. Obszary bez zmian (n/d) - nikt."""
+    shift = str(inspection.shift or "")
+    if not shift or shift.lower() in ("n/d", "nd"):
+        return User.objects.none()
+    dept = _department(inspection)
+    dept_roles = [role for role, depts in ROLE_DEPARTMENTS.items() if dept in depts]
+    return (
+        User.objects.filter(shift=shift, is_active=True)
+        .filter(Q(role__in=dept_roles) | Q(department=dept)).order_by("last_name", "first_name")
+    )
+
+
+def area_representative_ids(inspection):
+    """Id osób uznawanych za przedstawicieli kontrolowanego obszaru: wybrani w inspekcji, osoby z tej zmiany
+    i z działu inspekcji oraz rola „Użytkownik obszaru”. Do nich w raporcie PDF nie dopisujemy osoby przy NC."""
+    ids = set(inspection.area_representatives.values_list("pk", flat=True))
+    ids |= set(area_shift_users(inspection).values_list("pk", flat=True))
+    ids |= set(User.objects.filter(role=Role.UZYTKOWNIK_OBSZARU).values_list("pk", flat=True))
+    return ids
+
+
 def report_recipients(inspection):
     """(do, dw): DO = inspektor + przedstawiciele obszaru z tej zmiany (pole „Wybrani” w inspekcji)
     + osoby odpowiedzialne za niezgodności z tej inspekcji; DW = pula adresów obszaru ze strony
     Użytkownicy (bez powtórzeń z DO). Adresy tylko aktywnych osób, które mają wpisany e-mail."""
     to = [inspection.inspector.email]
-    # Cała zmiana z obszaru, w którym odbyła się inspekcja: aktywne osoby z tą samą zmianą ORAZ z działu
-    # inspekcji (rola działowa pasująca do obszaru albo Dział na koncie) - nie osoby z innych działów
-    # (np. Logistyka przy inspekcji Produkcji), choć mają tę samą literę zmiany. Obszary bez zmian (n/d) - nikt.
-    shift = str(inspection.shift or "")
-    if shift and shift.lower() not in ("n/d", "nd"):
-        dept = _department(inspection)
-        dept_roles = [role for role, depts in ROLE_DEPARTMENTS.items() if dept in depts]
-        to += [
-            u.email for u in User.objects.filter(shift=shift, is_active=True)
-            .filter(Q(role__in=dept_roles) | Q(department=dept)).order_by("last_name", "first_name")
-        ]
+    to += [u.email for u in area_shift_users(inspection)]
     to += [u.email for u in inspection.area_representatives.filter(is_active=True)]
     for nc in inspection.nonconformities.select_related("responsible_person"):
         if nc.responsible_person_id and nc.responsible_person.is_active:
@@ -104,12 +125,7 @@ def build_report_mail(inspection, summary_good=None, summary_to_fix=None, commen
         ] + [""]
     if note:
         lines += [note.strip(), ""]
-    if inspection.nonconformities.exists():
-        lines += [
-            "NC wpisane do arkusza niezgodności – proszę o podjęcie i udokumentowanie działań "
-            "bez zbędnej zwłoki, po uzupełnieniu proszę o info, że dane są uzupełnione.",
-            "",
-        ]
+    lines += [NC_DEADLINE_SENTENCE, ""]
     lines += ["W przypadku pytań – zapraszam 😊", "", "Pzdr,", inspection.inspector.first_name or str(inspection.inspector)]
 
     to, cc = report_recipients(inspection)

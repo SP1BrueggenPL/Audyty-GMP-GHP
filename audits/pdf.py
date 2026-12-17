@@ -68,6 +68,8 @@ def _downscaled_photo(photo, tmp_dir):
 def render_inspection_pdf(inspection, section_results, nonconformities, app_link=""):
     """Zwraca bytes gotowego PDF-a raportu inspekcji, albo None jeśli generowanie się nie powiodło."""
     with tempfile.TemporaryDirectory() as tmp_dir:
+        from .report_mail import area_representative_ids
+        area_rep_ids = area_representative_ids(inspection)
         nc_data = []
         for nc in nonconformities:
             photos = []
@@ -78,7 +80,10 @@ def render_inspection_pdf(inspection, section_results, nonconformities, app_link
                 if path:
                     p.pdf_path = path
                     photos.append(p)
-            nc_data.append({"nc": nc, "photos": photos})
+            # Osoba odpowiedzialna w raporcie tylko wtedy, gdy NIE jest przedstawicielem kontrolowanego obszaru.
+            person = nc.responsible_person if nc.responsible_person_id else None
+            show_person = person is not None and person.pk not in area_rep_ids
+            nc_data.append({"nc": nc, "photos": photos, "person": person if show_person else None})
         html = render_to_string("audits/inspection_report_pdf.html", {
             "inspection": inspection,
             "section_results": section_results,

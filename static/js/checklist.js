@@ -347,11 +347,11 @@ document.addEventListener("DOMContentLoaded", function () {
               if (res.data.ok) {
                 entries.splice(entries.indexOf(entry), 1);
               } else {
-                alert(res.data.error || "Nie udało się usunąć zdjęcia.");
+                appAlert(res.data.error || "Nie udało się usunąć zdjęcia.");
               }
               render();
             })
-            .catch(function () { alert("Brak połączenia - nie udało się usunąć zdjęcia."); });
+            .catch(function () { appAlert("Brak połączenia - nie udało się usunąć zdjęcia."); });
         });
         return;
       }
@@ -375,7 +375,7 @@ document.addEventListener("DOMContentLoaded", function () {
     function addIncoming(incoming) {
       var room = MAX_PHOTOS - existingCount() - entries.length;
       if (incoming.length > room) {
-        alert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
+        appAlert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
       }
       incoming.slice(0, Math.max(room, 0)).forEach(function (f) {
         var entry = { file: f, url: URL.createObjectURL(f), status: "queued", attempts: 0 };
@@ -396,7 +396,7 @@ document.addEventListener("DOMContentLoaded", function () {
       galleryBtn.addEventListener("click", function () {
         var room = MAX_PHOTOS - existingCount() - entries.length;
         if (room <= 0) {
-          alert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
+          appAlert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
           return;
         }
         pickFromGallery(room).then(function (picked) {
@@ -471,7 +471,7 @@ document.addEventListener("DOMContentLoaded", function () {
     function addIncomingLegacy(incoming) {
       var room = MAX_PHOTOS - files.length;
       if (incoming.length > room && room >= 0) {
-        alert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
+        appAlert("Można dodać maksymalnie " + MAX_PHOTOS + " zdjęć do jednej niezgodności.");
       }
       incoming.slice(0, Math.max(room, 0)).forEach(function (f) { files.push(f); });
       rebuildInputFiles();
@@ -1131,7 +1131,7 @@ document.addEventListener("DOMContentLoaded", function () {
       .then(function (res) {
         if (!res.data.ok) {
           btn.disabled = false;
-          alert(res.data.error || "Nie udało się usunąć zdjęcia.");
+          appAlert(res.data.error || "Nie udało się usunąć zdjęcia.");
           return;
         }
         var field = btn.closest(".field");
@@ -1145,7 +1145,7 @@ document.addEventListener("DOMContentLoaded", function () {
       })
       .catch(function () {
         btn.disabled = false;
-        alert("Brak połączenia - zdjęcie nie zostało usunięte.");
+        appAlert("Brak połączenia - zdjęcie nie zostało usunięte.");
       });
   }
 
@@ -1358,6 +1358,69 @@ document.addEventListener("DOMContentLoaded", function () {
     return bad;
   }
 
+  // ---- Okno komunikatu w aplikacji (zamiast natywnego alert()) ---------------------
+  // Natywne alert()/okienka walidacji przeglądarki bywają wyciszone lub niewidoczne na tabletach,
+  // dlatego blokady i komunikaty pokazujemy własnym oknem - zawsze na wierzchu i do zatwierdzenia.
+  function appAlert(title, text, items, onClose) {
+    var old = document.getElementById("app-dialog-overlay");
+    if (old) old.remove();
+    var overlay = document.createElement("div");
+    overlay.id = "app-dialog-overlay";
+    overlay.className = "choice-overlay";
+    var box = document.createElement("div");
+    box.className = "choice-box choice-box-wide";
+    box.setAttribute("role", "alertdialog");
+    box.setAttribute("aria-modal", "true");
+    var h = document.createElement("h3");
+    h.textContent = title;
+    box.appendChild(h);
+    if (text) {
+      var p = document.createElement("p");
+      p.className = "choice-text";
+      p.style.whiteSpace = "pre-line";
+      p.textContent = text;
+      box.appendChild(p);
+    }
+    function close(target) {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+      if (onClose) onClose(target);
+    }
+    function onKey(e) { if (e.key === "Escape") close(null); }
+    if (items && items.length) {
+      var list = document.createElement("div");
+      list.className = "app-dialog-list";
+      items.slice(0, 30).forEach(function (it) {
+        var b = document.createElement("button");
+        b.type = "button";
+        b.className = "app-dialog-item";
+        b.textContent = it.text;
+        b.addEventListener("click", function () { close(it); });
+        list.appendChild(b);
+      });
+      if (items.length > 30) {
+        var more = document.createElement("p");
+        more.className = "choice-text";
+        more.textContent = "…i " + (items.length - 30) + " kolejnych.";
+        list.appendChild(more);
+      }
+      box.appendChild(list);
+    }
+    var actions = document.createElement("div");
+    actions.className = "choice-actions";
+    var ok = document.createElement("button");
+    ok.type = "button";
+    ok.className = "btn btn-primary";
+    ok.textContent = items && items.length ? "Wróć i uzupełnij" : "OK";
+    ok.addEventListener("click", function () { close(items && items.length ? items[0] : null); });
+    actions.appendChild(ok);
+    box.appendChild(actions);
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+    document.addEventListener("keydown", onKey);
+    ok.focus();
+  }
+
   // ---- 5) Wymagane pola niezgodności ---------------------------------------------
   // Gdy punkt ma wynik NC, wymagane są: lokalizacja, osoba odpowiedzialna i opis (zdjęcie jest
   // opcjonalne). Sprawdzane przy zapisie końcowym ("Zakończ inspekcję"/"Zapisz zmiany") - autozapis
@@ -1443,16 +1506,37 @@ document.addEventListener("DOMContentLoaded", function () {
     banner.appendChild(closeBtn);
     banner.appendChild(head);
     banner.appendChild(ul);
-    problems[0].block.scrollIntoView({ behavior: "smooth", block: "center" });
-    alert("Uzupełnij wymagane pola niezgodności (" + problems.length + " do poprawy):\n\n" +
-      problems.slice(0, 8).map(function (p) { return "• " + p.text; }).join("\n") +
-      (problems.length > 8 ? "\n…" : ""));
+    appAlert(
+      "Nie można zapisać inspekcji",
+      "Uzupełnij wymagane pola (" + problems.length + " do poprawy). Zdjęcie jest opcjonalne. " +
+        "Dotknij pozycji, żeby do niej przejść.",
+      problems,
+      function (target) {
+        var block = (target && target.block) || problems[0].block;
+        block.scrollIntoView({ behavior: "smooth", block: "center" });
+      }
+    );
   }
 
   // Rejestrowany PRZED obsługą wersji roboczej, żeby przerwać zapis, zanim cokolwiek zacznie się wysyłać.
+  // Pola podstawowe (np. data, obszar) sprawdzamy sami - formularz ma novalidate, więc nie polegamy
+  // na dymkach przeglądarki, które na tablecie się nie pokazują.
+  function validateBasicFields() {
+    var problems = [];
+    form.querySelectorAll("[required]").forEach(function (el) {
+      if (el.disabled || el.type === "hidden" || el.type === "file") return;
+      if (String(el.value || "").trim() !== "") return;
+      var lab = el.id ? form.querySelector('label[for="' + el.id + '"]') : null;
+      var name = lab ? lab.textContent.replace(/[*:]/g, "").trim() : (el.name || "pole");
+      el.classList.add("invalid-field");
+      problems.push({ block: el.closest(".field") || el, text: "Dane inspekcji: brak pola „" + name + "”" });
+    });
+    return problems;
+  }
+
   form.addEventListener("submit", function (e) {
     if (form.dataset.submitReady === "1") return;
-    var problems = validateRequiredNcFields();
+    var problems = validateBasicFields().concat(validateRequiredNcFields());
     if (problems.length) {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -1485,7 +1569,7 @@ document.addEventListener("DOMContentLoaded", function () {
         finishing = false;
         submitButtons.forEach(function (b) { b.disabled = false; });
         setAutosaveStatus("");
-        alert(message);
+        appAlert(message);
       }
       setAutosaveStatus("Czekam, aż zapiszą się wszystkie zdjęcia…");
       whenIdle().then(function () {
