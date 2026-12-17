@@ -5,7 +5,7 @@ z listą punktów: co dobrze / co do poprawy, prośba o uzupełnienie NC). Nie u
 danych osobowych poza imieniem inspektora w podpisie."""
 import re
 
-from accounts.models import ROLE_DEPARTMENTS, Department, ReportCcPool, Role, User
+from accounts.models import ROLE_DEPARTMENTS, Department, ReportCcPool, User
 from django.db.models import Q
 from django.utils import timezone
 
@@ -68,12 +68,9 @@ def area_shift_users(inspection):
 
 
 def area_representative_ids(inspection):
-    """Id osób uznawanych za przedstawicieli kontrolowanego obszaru: wybrani w inspekcji, osoby z tej zmiany
-    i z działu inspekcji oraz rola „Użytkownik obszaru”. Do nich w raporcie PDF nie dopisujemy osoby przy NC."""
-    ids = set(inspection.area_representatives.values_list("pk", flat=True))
-    ids |= set(area_shift_users(inspection).values_list("pk", flat=True))
-    ids |= set(User.objects.filter(role=Role.UZYTKOWNIK_OBSZARU).values_list("pk", flat=True))
-    return ids
+    """Id przedstawicieli kontrolowanego obszaru, czyli osób wybranych w inspekcji (pole „Wybrani”).
+    Tylko dla nich w raporcie PDF nie dopisujemy osoby odpowiedzialnej przy niezgodności."""
+    return set(inspection.area_representatives.values_list("pk", flat=True))
 
 
 def report_recipients(inspection):
